@@ -13,6 +13,7 @@ const HELP: str = """
     lantern session [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] [FILE...]
     lantern concord [--index INDEX] PHRASE [FILE...]
     lantern count [--index INDEX] QUERY [FILE...]
+    lantern facets [--limit N] [--json] [--index INDEX] FIELD QUERY [FILE...]
     lantern suggest [--limit N] [--json] [--index INDEX] PREFIX [FILE...]
     lantern plan QUERY
     lantern stats [--index INDEX] [FILE...]
@@ -102,6 +103,7 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
         std.sys.Stdio.println(outline(index, opts.json))
         return 0u8
     }
+    if args[0] == "facets" { return facet_files(args)? }
     if args[0] == "suggest" { return suggest_files(args)? }
     if args[0] == "search" { return search_files(args)? }
     if args[0] == "session" { return session(args)? }

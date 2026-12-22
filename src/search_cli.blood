@@ -26,7 +26,7 @@ fn search_options(args: Vec<str>) -> SearchOptions fails { Problem } {
     let opts = SearchOptions {}
     let limited = false
     let ranked = args[0] == "search" || args[0] == "session"
-    let has_limit = ranked || args[0] == "suggest"
+    let has_limit = ranked || args[0] == "suggest" || args[0] == "facets"
     while opts.next < args.len() && args[opts.next].starts_with("--") {
         let key = args[opts.next]
         opts.next += 1

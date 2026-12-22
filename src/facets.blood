@@ -1,0 +1,130 @@
+namespace lantern
+
+pub struct Bucket {
+    key: str
+    count: u64 = 0
+    files: u64 = 0
+    first: u64
+    last_file: u64 = ROW_LIMIT
+}
+
+pub struct Facets {
+    field: str
+    total: u64
+    missing: u64 = 0
+    distinct: u64 = 0
+    values: Vec<Bucket> = []
+}
+
+fn file_group(field: str, path: str) -> str {
+    if field == "path" { return path }
+    if field == "dir" {
+        let slash = path.rfind("/") ?? return "."
+        if slash == 0 { return "/" }
+        return path[0..slash]
+    }
+    let dot = path.rfind(".") ?? return ""
+    let suffix = path[dot + 1..path.len]
+    if suffix.contains("/") { return "" }
+    suffix.to_lowercase()
+}
+
+fn structure_group(index: Index, field: str, line: Line) -> str {
+    if field == "kind" && line.fenced { return "code" }
+    if line.scope == NO_SCOPE { return "" }
+    let scope = index.scopes[line.scope]
+    if field == "scope" { return scope.full }
+    if field == "version" { return scope.version }
+    if field == "kind" {
+        if scope.level > 0 && scope.first != line.number { return "prose" }
+        return scope.kind
+    }
+    if scope.level > 0 || scope.kind == "namespace" { return "" }
+    if scope.public { "public" } else { "private" }
+}
+
+fn top_groups(ids: Map<str, u64>, groups: Vec<Bucket>, limit: u64) -> Vec<Bucket> {
+    let labels: Vec<str> = ids.keys()
+    labels.sort()
+    let top: Vec<Hit> = []
+    for i in 0..labels.len() {
+        let id = ids.get(labels[i]) ?? continue
+        let group = groups[id]
+        let score = (group.count << 32) | group.files
+        retain(mut top, Hit { row: i, score }, limit)
+    }
+    finish_heap(mut top)
+    let selected: Vec<Bucket> = []
+    for hit in top {
+        let id = ids.get(labels[hit.row]) ?? continue
+        selected.push(groups[id])
+    }
+    selected
+}
+
+pub fn facets(index: Index, query: Query, field: str, limit: u64) -> Facets fails { Problem } {
+    let file_field = field == "path" || field == "dir" || field == "ext"
+    if !file_field && field != "version" && field != "kind" && field != "scope" && field != "access" {
+        fail Problem { why: "expected a facet of path, dir, ext, version, kind, scope or access" }
+    }
+    if limit < 1 || limit > 100 { fail Problem { why: "expected a result limit of 1..100" } }
+    let files: Vec<str> = []
+    if file_field {
+        for path in index.files { files.push(file_group(field, path)) }
+    }
+    let rows = evaluate(index, query)?.rows
+    let report = Facets { field, total: rows.len() }
+    let ids: Map<str, u64> = Map.new()
+    let groups: Vec<Bucket> = []
+    for selected in rows {
+        let row = selected >> 32
+        let line = index.lines[row]
+        let key = if file_field { files[line.file] } else { structure_group(index, field, line) }
+        if key == "" { report.missing += 1; continue }
+        let id = ids.get(key) ?? groups.len()
+        if id == groups.len() {
+            ids.put(key, id)
+            groups.push(Bucket { key, first: row })
+        }
+        groups[id].count += 1
+        if groups[id].last_file != line.file {
+            groups[id].last_file = line.file
+            groups[id].files += 1
+        }
+    }
+    report.distinct = groups.len()
+    report.values = top_groups(ids, groups, limit)
+    report
+}
+
+fn facet_report(index: Index, report: Facets, json: bool) -> str {
+    let entries: Vec<str> = []
+    for item in report.values {
+        let line = index.lines[item.first]
+        let path = index.files[line.file]
+        if json {
+            let label = "\"value\":${quote(item.key)},\"lines\":${item.count},\"files\":${item.files}"
+            entries.push("{$label,\"path\":${quote(path)},\"line\":${line.number}}")
+        } else {
+            let label = "${visible(item.key)}  lines=${item.count} files=${item.files}"
+            entries.push("$label  ${visible(path)}:${line.number}")
+        }
+    }
+    if json {
+        let info = "\"field\":${quote(report.field)},\"total\":${report.total},\"missing\":${report.missing}"
+        return "{$info,\"distinct\":${report.distinct},\"values\":[${std.text.join(entries, ",")}]}"
+    }
+    let out = "matches=${report.total} missing=${report.missing} distinct=${report.distinct} shown=${entries.len()}"
+    if entries.len() > 0 { out.push("\n${std.text.join(entries, "\n")}") }
+    out
+}
+
+fn facet_files(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let opts = search_options(args)?
+    if opts.next + 1 >= args.len() { fail Problem { why: "expected a facet and a query" } }
+    let query = parse_query(args[opts.next + 1])?
+    let index = load_input(opts, args, opts.next + 2)?
+    let report = facets(index, query, args[opts.next], opts.limit)?
+    std.sys.Stdio.println(facet_report(index, report, opts.json))
+    0u8
+}

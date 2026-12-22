@@ -40,6 +40,7 @@ fn section_match(index: Index, line: Line, clause: Clause) -> bool {
     let item = index.scopes[line.scope]
     if clause.field == "version" { return item.version == clause.value }
     if clause.field == "kind" {
+        if clause.value == "prose" { return !line.fenced && line.number != item.first }
         return line.number == item.first && (clause.value == "heading" || clause.value == item.kind)
     }
     if clause.field == "heading" {
