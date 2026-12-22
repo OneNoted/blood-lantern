@@ -1,0 +1,12 @@
+namespace lantern
+
+test "inspect stored source lengths without confusing control bytes with new rows" {
+    let archive = Archive {}
+    include_source(mut archive, encode_source("west\thall", "K K\n")?)?
+    assert source_list(archive, true).starts_with("[{\"path\":\"west\\u0009hall\",\"bytes\":6,")
+    assert source_list(archive, false).starts_with("west hall  bytes=6 lines=1 tokens=2")
+    assert source_list(Archive {}, true) == "[]"
+    assert safe_terminal("one\tÅngström\r\n三")
+    assert !safe_terminal("bad\x1b[0m")
+    assert !safe_terminal("bad\xc2\x9b")
+}

@@ -1,0 +1,38 @@
+namespace lantern
+
+fn source_list(archive: Archive, json: bool) -> str {
+    let rows: Vec<str> = []
+    for source in archive.entries {
+        if json {
+            let item = "{\"path\":${quote(source.path)},\"bytes\":${source.text.len},\"stored\":${source.data.len()}"
+            item.push(",\"lines\":${source.rows},\"tokens\":${source.tokens}}")
+            rows.push(item)
+        } else {
+            let path = visible(source.path)
+            rows.push("$path  bytes=${source.text.len} lines=${source.rows} tokens=${source.tokens} stored=${source.data.len()}")
+        }
+    }
+    if json { "[${std.text.join(rows, ",")}]" } else { std.text.join(rows, "\n") }
+}
+
+fn safe_terminal(text: str) -> bool {
+    let prev: u8 = 0
+    for c in text.bytes() {
+        if (c < 32 && c != 9 && c != 10 && c != 13) || c == 127 { return false }
+        if prev == 194 && c >= 128 && c < 160 { return false }
+        prev = c
+    }
+    true
+}
+
+fn show_source(archive: Archive, path: str) -> u8 needs { std.sys.Stdio } fails { Problem, std.sys.IoError } {
+    if archive.paths.index_of(path) is .Some(id) {
+        let text = archive.entries[id].text
+        if std.sys.Stdio.is_tty(1) && !safe_terminal(text) {
+            fail Problem { why: "source contains control bytes, redirect output to a file" }
+        }
+        std.sys.Stdio.write_out(text.bytes())?
+        return 0u8
+    }
+    fail Problem { why: "unknown source $path" }
+}

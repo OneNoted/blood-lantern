@@ -1,10 +1,14 @@
 namespace lantern
 
-fn read_archive(path: str) -> Archive needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn archive_input(path: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let info = std.sys.Fs.stat(path)?
     if !(info.kind is .File) { fail Problem { why: "expected a regular index file: $path" } }
     if info.len > ARCHIVE_LIMIT { fail Problem { why: "archive exceeds 16 MiB: $path" } }
-    open_archive(std.sys.Fs.read(path)?)?
+    std.sys.Fs.read(path)?
+}
+
+fn read_archive(path: str) -> Archive needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    open_archive(archive_input(path)?)?
 }
 
 fn create_archive(path: str, data: std.bytes.Bytes) needs { std.sys.Fs } fails { std.sys.IoError } {

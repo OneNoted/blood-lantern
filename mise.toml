@@ -22,4 +22,5 @@ run = [
     "python3 tests/ranking.py",
     "python3 tests/archive.py",
     "python3 tests/session.py",
+    "python3 tests/update.py",
 ]
