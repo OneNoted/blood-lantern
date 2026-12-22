@@ -9,7 +9,10 @@ const html = fs.readFileSync(process.argv[2], "utf8")
 const packs = Array.from(html.matchAll(/<script class="pack" type="application\/octet-stream">([^<]+)<\/script>/g), m => m[1])
 const data = /<script id="library" type="application\/octet-stream">([^<]+)<\/script>/.exec(html)[1]
 
+const start = performance.now()
 const index = book.open(data, packs)
+const loadMs = performance.now() - start
+const queryMs = []
 const {queries, limit, large} = JSON.parse(fs.readFileSync(0, "utf8"))
 if (!large) {
   const damaged = Buffer.from(data, "base64")
@@ -25,8 +28,10 @@ if (!large) {
 const replies = []
 for (const source of queries) {
   try {
+    const before = performance.now()
     const result = search(index, source)
     const hits = result.hits.slice(0, limit).map(result.explain)
+    queryMs.push(performance.now() - before)
     replies.push({total: result.hits.length, lines: index.rows.length, tokens: index.tokens, plan: result.query.plan, hits})
   } catch (error) {
     replies.push({error: error.message})
@@ -35,4 +40,5 @@ for (const source of queries) {
 const paths = index.files.map(file => file.path)
 const last = index.files.at(-1)
 const tail = last ? reader.sourceLines(last, last.lines, 1) : []
-process.stdout.write(JSON.stringify({title: index.title, initial: index.initial, paths, tail, replies}))
+const stats = large ? {loadMs, queryMs, peakKiB: process.resourceUsage().maxRSS} : undefined
+process.stdout.write(JSON.stringify({title: index.title, initial: index.initial, paths, tail, replies, stats}))

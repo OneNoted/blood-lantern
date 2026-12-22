@@ -19,6 +19,9 @@ run = "transfusion run --"
 [tasks.bench]
 run = "python3 tests/scale.py"
 
+[tasks.bench-reader]
+run = "python3 tests/reader_scale.py"
+
 [tasks.oracle]
 run = [
     "python3 tests/concord.py",
