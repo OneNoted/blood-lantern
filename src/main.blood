@@ -2,6 +2,7 @@ namespace lantern
 
 const HELP: str = """
     lantern concord PHRASE FILE...
+    lantern plan QUERY
     lantern stats FILE...
     lantern terms TEXT
     """
@@ -60,6 +61,10 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
         for word in tokenize(args[1]) {
             std.sys.Stdio.println("${word.start}..${word.stop}\t${visible(word.key)}")
         }
+        return 0u8
+    }
+    if args[0] == "plan" && args.len() == 2 {
+        std.sys.Stdio.println(visible(plan(parse_query(args[1])?)))
         return 0u8
     }
     if args[0] == "stats" {

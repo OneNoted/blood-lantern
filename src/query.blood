@@ -1,0 +1,110 @@
+namespace lantern
+
+pub struct Op {
+    name: str
+    left: u64 = 0
+    right: u64 = 0
+    clause: u64 = 0
+}
+
+pub struct Query {
+    clauses: Vec<Clause> = []
+    ops: Vec<Op> = []
+    root: u64 = 0
+}
+
+struct Parser {
+    stream: Vec<Lexeme>
+    pos: u64 = 0
+    query: Query = Query {}
+}
+
+fn here(p: Parser) -> Lexeme { p.stream[p.pos] }
+
+fn accept(mut p: Parser, kind: str) -> bool {
+    if here(p).kind != kind { return false }
+    p.pos += 1
+    true
+}
+
+fn emit(mut p: Parser, op: Op) -> u64 fails { Problem } {
+    let id = p.query.ops.len()
+    if id >= 96 { fail syntax(here(p).at, "query exceeds 96 operations") }
+    p.query.ops.push(op)
+    id
+}
+
+fn intern(mut p: Parser, clause: Clause) -> u64 fails { Problem } {
+    let total = p.query.clauses.len()
+    for i in 0..total {
+        let prior = p.query.clauses[i]
+        if prior.field == clause.field && prior.value == clause.value { return i }
+    }
+    if total >= 32 { fail syntax(clause.at, "query exceeds 32 distinct clauses") }
+    p.query.clauses.push(clause)
+    total
+}
+
+fn atom(mut p: Parser, depth: u64) -> u64 fails { Problem } {
+    let token = here(p)
+    if depth > 16 { fail syntax(token.at, "nesting exceeds 16 levels") }
+    if accept(mut p, "NOT") {
+        let child = atom(mut p, depth + 1)?
+        return emit(mut p, Op { name: "NOT", left: child })?
+    }
+    if accept(mut p, "(") {
+        let child = disjunction(mut p, depth + 1)?
+        if !accept(mut p, ")") { fail syntax(here(p).at, "expected ')'") }
+        return child
+    }
+    let field = "text"
+    if token.kind == "word" && p.stream[p.pos + 1].kind == ":" {
+        field = token.text
+        if field != "text" && field != "path" && field != "ext" && field != "line" {
+            fail syntax(token.at, "unknown field $field")
+        }
+        p.pos += 2
+    }
+    let arg = here(p)
+    if arg.kind != "word" && arg.kind != "quote" { fail syntax(arg.at, "expected a word, phrase or group") }
+    p.pos += 1
+    let clause = intern(mut p, make_clause(field, arg)?)?
+    emit(mut p, Op { name: "leaf", clause })?
+}
+
+fn conjunction(mut p: Parser, depth: u64) -> u64 fails { Problem } {
+    let left = atom(mut p, depth)?
+    while here(p).kind != "OR" && here(p).kind != ")" && here(p).kind != "end" {
+        let _ = accept(mut p, "AND")
+        let right = atom(mut p, depth)?
+        left = emit(mut p, Op { name: "AND", left, right })?
+    }
+    left
+}
+
+fn disjunction(mut p: Parser, depth: u64) -> u64 fails { Problem } {
+    let left = conjunction(mut p, depth)?
+    while accept(mut p, "OR") {
+        let right = conjunction(mut p, depth)?
+        left = emit(mut p, Op { name: "OR", left, right })?
+    }
+    left
+}
+
+pub fn parse_query(source: str) -> Query fails { Problem } {
+    let parser = Parser { stream: lex_query(source)? }
+    let root = disjunction(mut parser, 0)?
+    if here(parser).kind != "end" { fail syntax(here(parser).at, "unexpected ')'") }
+    parser.query.root = root
+    parser.query
+}
+
+pub fn plan(query: Query) -> str {
+    let parts: Vec<str> = []
+    for op in query.ops {
+        if op.name == "leaf" { parts.push(describe(query.clauses[op.clause])) }
+        else if op.name == "NOT" { parts.push("NOT ${parts[op.left]}") }
+        else { parts.push("(${parts[op.left]} ${op.name} ${parts[op.right]})") }
+    }
+    parts[query.root]
+}
