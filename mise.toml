@@ -21,4 +21,5 @@ run = [
     "python3 tests/concord.py",
     "python3 tests/ranking.py",
     "python3 tests/archive.py",
+    "python3 tests/session.py",
 ]

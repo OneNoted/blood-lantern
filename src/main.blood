@@ -4,6 +4,7 @@ const HELP: str = """
     lantern build INDEX FILE...
     lantern verify INDEX
     lantern search [--limit N] [--explain] [--json] [--index INDEX] QUERY [FILE...]
+    lantern session [--limit N] [--explain] [--json] [--index INDEX] [FILE...]
     lantern concord [--index INDEX] PHRASE [FILE...]
     lantern count [--index INDEX] QUERY [FILE...]
     lantern plan QUERY
@@ -71,6 +72,7 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
         return 0u8
     }
     if args[0] == "search" { return search_files(args)? }
+    if args[0] == "session" { return session(args)? }
     if args[0] == "terms" && args.len() == 2 {
         for word in tokenize(args[1]) {
             std.sys.Stdio.println("${word.start}..${word.stop}\t${visible(word.key)}")

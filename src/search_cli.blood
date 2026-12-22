@@ -31,7 +31,7 @@ fn search_options(args: Vec<str>) -> SearchOptions fails { Problem } {
             if opts.next == args.len() || args[opts.next] == "" { fail Problem { why: "missing index path" } }
             opts.archive = args[opts.next].clone()
             opts.next += 1
-        } else if args[0] != "search" { fail Problem { why: "unknown or repeated option $key" } }
+        } else if args[0] != "search" && args[0] != "session" { fail Problem { why: "unknown or repeated option $key" } }
         else if key == "--explain" && !opts.explain { opts.explain = true }
         else if key == "--json" && !opts.json { opts.json = true }
         else if key == "--limit" && !limited {
@@ -65,13 +65,17 @@ fn result_text(index: Index, query: Query, result: Results, explain: bool) -> st
     output
 }
 
+fn render_results(index: Index, query: Query, result: Results, opts: SearchOptions) -> str {
+    if opts.json { result_json(index, query, result, opts.explain) }
+    else { result_text(index, query, result, opts.explain) }
+}
+
 fn search_files(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
     let opts = search_options(args)?
     if opts.next == args.len() { fail Problem { why: "missing query" } }
     let query = parse_query(args[opts.next])?
     let index = load_input(opts, args, opts.next + 1)?
     let result = search(index, query, opts.limit)?
-    if opts.json { std.sys.Stdio.println(result_json(index, query, result, opts.explain)) }
-    else { std.sys.Stdio.println(result_text(index, query, result, opts.explain)) }
+    std.sys.Stdio.println(render_results(index, query, result, opts))
     if result.total == 0 { 1u8 } else { 0u8 }
 }
