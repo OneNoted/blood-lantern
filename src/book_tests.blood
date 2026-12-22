@@ -1,0 +1,57 @@
+namespace lantern
+
+test "book manifest binds ordered bundles and complete typed array sizes" {
+    let a = one_pack("a.blood", "pub fn echo() { echo() }")?
+    let b = one_pack("b.md", "# One\n\nTwo")?
+    let left = archive_bytes(a)?
+    let right = archive_bytes(b)?
+    let d = Directory {}
+    describe_pack(mut d, a, left)?
+    describe_pack(mut d, b, right)?
+    let book = begin_book("Test book", "symbol:echo OR on*")?
+    let first = book_pack(mut book, d.packs[0], left)?
+    assert first.data == reader_bundle(left, book.title, book.initial)?.data
+    let partial = try { let _ = book_manifest(book, d)?; "" } catch { Problem { why } => why }
+    assert partial.contains("incomplete")
+    let last = book_pack(mut book, d.packs[1], right)?
+    let raw = book_manifest(book, d)?
+    let input = Reader { data: raw }
+    assert take(mut input, 4)? == "LNW\x01".bytes()
+    assert get_string(mut input, 120)? == book.title && get_string(mut input, 1024)? == book.initial
+    for value in [2u64, 2, d.size, 3, 6, 2] { assert number(mut input)? == value }
+    for payload in [first, last] {
+        assert get_check(mut input)? == checksum(payload.data[0..payload.data.len() - 4])
+    }
+    let sum = checksum(raw[0..input.pos])
+    assert get_check(mut input)? == sum
+    consumed(input)?
+}
+
+test "empty books validate title and query before opening any output" {
+    let blank = begin_book("Blank", "")?
+    assert book_manifest(blank, Directory {})?.len() > 0
+    for args in [["bad\ntitle", ""], ["", ""], ["Good", "x OR"], ["Okay", "bad\nline"]] {
+        let why = try { let _ = begin_book(args[0], args[1])?; "" } catch { Problem { why } => why }
+        assert why != ""
+    }
+}
+
+test "book exports reject a prefix that only overflows after combining packs" {
+    let a = ""
+    let b = ""
+    for i in 0..65 {
+        a.push("red$i\n")
+        b.push("red${i + 65}\n")
+    }
+    let first = one_pack("a.txt", a)?
+    let second = one_pack("b.txt", b)?
+    let d = Directory {}
+    let left = archive_bytes(first)?
+    let right = archive_bytes(second)?
+    describe_pack(mut d, first, left)?
+    describe_pack(mut d, second, right)?
+    let book = begin_book("Signals", "lamp NEAR/2 red*")?
+    let _ = book_pack(mut book, d.packs[0], left)?
+    let why = try { let _ = book_pack(mut book, d.packs[1], right)?; "" } catch { Problem { why } => why }
+    assert why.contains("over 128 words")
+}

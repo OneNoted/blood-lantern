@@ -5,13 +5,15 @@ pub struct Bundle {
     files: u64
     rows: u64
     words: u64
+    sites: u64
+    seal: u64
 }
 
 fn scope_reference(id: u64) -> u64 {
     if id == NO_SCOPE { 0u64 } else { id + 1 }
 }
 
-fn put_annotations(mut data: std.bytes.Bytes, index: Index) fails { Problem } {
+fn put_annotations(mut data: std.bytes.Bytes, index: Index) -> u64 fails { Problem } {
     let start = data.len()
     put_number(mut data, index.scopes.len())
     for item in index.scopes {
@@ -51,23 +53,32 @@ fn put_annotations(mut data: std.bytes.Bytes, index: Index) fails { Problem } {
         }
     }
     if data.len() - start > ARCHIVE_LIMIT { fail Problem { why: "browser annotations exceed 16 MiB" } }
+    occurrences
 }
 
-pub fn reader_bundle(original: std.bytes.Bytes, title: str, initial: str) -> Bundle fails { Problem } {
+fn check_title(title: str) fails { Problem } {
     if title.trim().len == 0 || title.len > 120 || title != visible(title) {
         fail Problem { why: "expected a title of 1..120 bytes without controls" }
     }
+}
+
+pub fn reader_bundle(original: std.bytes.Bytes, title: str, initial: str) -> Bundle fails { Problem } {
+    check_title(title)?
     let index = materialize(open_archive(original)?, true)?
     if initial.len > 0 { let _ = evaluate(index, parse_query(initial)?)? }
+    encode_bundle(index, original, title, initial)?
+}
+
+fn encode_bundle(index: Index, original: std.bytes.Bytes, title: str, initial: str) -> Bundle fails { Problem } {
     let data = "LNB\x01".bytes()
     put_string(mut data, title)
     put_string(mut data, initial)
     put_number(mut data, original.len())
     data.push_bytes(original)
-    put_annotations(mut data, index)?
+    let sites = put_annotations(mut data, index)?
     let sum = checksum(data)
     data.push_u32_le(sum.to_u32())
-    Bundle { data, files: index.files.len(), rows: index.lines.len(), words: index.tokens }
+    Bundle { data, files: index.files.len(), rows: index.lines.len(), words: index.tokens, sites, seal: sum }
 }
 
 pub fn bundle_base64(bundle: Bundle) -> str {
