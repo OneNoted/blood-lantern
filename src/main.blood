@@ -9,8 +9,8 @@ const HELP: str = """
     lantern show INDEX LABEL
     lantern verify INDEX
     lantern outline [--json] [--index INDEX] [FILE...]
-    lantern search [--limit N] [--context N] [--explain] [--json] [--index INDEX] QUERY [FILE...]
-    lantern session [--limit N] [--context N] [--explain] [--json] [--index INDEX] [FILE...]
+    lantern search [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] QUERY [FILE...]
+    lantern session [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] [FILE...]
     lantern concord [--index INDEX] PHRASE [FILE...]
     lantern count [--index INDEX] QUERY [FILE...]
     lantern suggest [--limit N] [--json] [--index INDEX] PREFIX [FILE...]

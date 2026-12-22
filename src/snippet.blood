@@ -21,7 +21,17 @@ fn excerpt(text: str, hit: Hit) -> Excerpt {
 fn highlight(text: str, hit: Hit) -> str {
     let span = excerpt(text, hit)
     let shown = if span.left > 0 { "…" } else { "" }
-    if hit.stop > hit.start {
+    if hit.collected {
+        let begin = span.left
+        for interval in hit.spans {
+            let at = byte_start(interval)
+            let end = byte_end(interval)
+            shown.push(text[begin..at])
+            shown.push("[${text[at..end]}]")
+            begin = end
+        }
+        shown.push(text[begin..span.right])
+    } else if hit.stop > hit.start {
         let end = if hit.stop > span.right { span.right } else { hit.stop }
         shown.push(text[span.left..hit.start])
         shown.push("[")

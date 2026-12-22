@@ -41,7 +41,7 @@ fn reply(index: Index, opts: SearchOptions, message: Prompt) -> Prompt {
     if message.error != "" { return message }
     try {
         let query = parse_query(message.text)?
-        let result = search(index, query, opts.limit)?
+        let result = ranked_search(index, query, opts)?
         Prompt { text: render_results(index, query, result, opts) }
     } catch { Problem { why } => Prompt { error: why } }
 }

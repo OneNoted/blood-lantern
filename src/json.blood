@@ -48,6 +48,7 @@ fn hit_json(index: Index, query: Query, hit: Hit, explain: bool, radius: u64) ->
     output.push(",\"start\":${hit.start},\"end\":${hit.stop},\"offset\":${span.left}")
     output.push(",\"bytes\":${line.text.len},\"snippet\":$body")
     output.push(",\"origin\":${line.origin}")
+    if hit.collected { output.push(",\"spans\":${spans_json(hit.spans)}") }
     if radius > 0 { output.push(",\"context\":${context_json(neighbors(index, hit.row, radius))}") }
     if line.fenced { output.push(",\"fenced\":true") }
     if line.scope != NO_SCOPE { output.push(",\"scope\":${scope_json(index.scopes[line.scope])}") }

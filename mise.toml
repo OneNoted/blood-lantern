@@ -29,4 +29,5 @@ run = [
     "python3 tests/prefix.py",
     "python3 tests/proximity.py",
     "python3 tests/context.py",
+    "python3 tests/spans.py",
 ]
