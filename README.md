@@ -22,6 +22,16 @@ mise run run -- export book.lnt book.html --title 'Bracken Yard' --query 'lamp O
 
 Open `book.html` locally. Pick a match to jump to the line, inspect its score and browse the original file. Press `/` to search again or `?` to see examples. The [offline reader](docs/browser.md) includes the complete source text and paths, plus a JavaScript query engine. The file works without a server.
 
+## Search a larger tree
+
+```sh
+mise run run -- collect books.lnc examples/yard --pack-files 1
+mise run run -- packs books.lnc
+mise run run -- search --collection books.lnc --explain 'lamp OR "signal box"'
+```
+
+A [collection](docs/collections.md) combines multiple indexes in one file. Each source stays in a single pack. Search uses the same ranking across the whole tree and opens one pack at a time. Omit `--pack-files 1` for normal use. Run `mise run bench` for a disposable 2,000-file check.
+
 ## Search the platform manual
 
 ```sh
@@ -103,4 +113,4 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations. Optional [browser checks](docs/browser.md#recheck-an-export) use Node.js and Chromium when available.
 
-Read the [0.7.0 release notes](docs/releases/v0.7.0.md) or browse [all releases](docs/releases.md).
+Read the [0.8.0 release notes](docs/releases/v0.8.0.md) or browse [all releases](docs/releases.md).

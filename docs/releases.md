@@ -2,6 +2,7 @@
 
 | Version | Changes |
 | --- | --- |
+| [0.8.0](releases/v0.8.0.md) | Multi-pack collections with global scores and bounded reads |
 | [0.7.0](releases/v0.7.0.md) | Portable offline HTML search and source reader |
 | [0.6.0](releases/v0.6.0.md) | Facets, physical context, byte origins and merged highlights |
 | [0.5.0](releases/v0.5.0.md) | Prefix completion, ordered and unordered proximity |
