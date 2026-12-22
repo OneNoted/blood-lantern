@@ -57,12 +57,14 @@ fn make_clause(field: str, arg: Lexeme) -> Clause fails { Problem } {
         }
         return Clause { field, value: suffix.to_lowercase(), at: arg.at }
     }
+    if field == "prefix" { return word_prefix(arg.text, arg.at)? }
     if field == "text" {
         if arg.kind == "word" && arg.text == "*" {
             return Clause { field: "all", value: "*", at: arg.at }
         }
         if arg.kind == "word" && arg.text.contains("*") {
-            fail syntax(arg.at, "use * alone to match all lines")
+            if !arg.text.ends_with("*") { fail syntax(arg.at, "use a single trailing * for a word prefix") }
+            return word_prefix(arg.text[0..arg.text.len - 1], arg.at)?
         }
         let words = tokenize(arg.text)
         if words.len() == 0 || words.len() > 32 { fail syntax(arg.at, "expected 1..32 terms") }

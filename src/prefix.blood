@@ -1,0 +1,29 @@
+namespace lantern
+
+fn word_prefix(raw: str, at: u64) -> Clause fails { Problem } {
+    let count: u64 = 0
+    for byte in raw.bytes() {
+        if byte < 128 || byte >= 192 { count += 1 }
+    }
+    if count < 2 || !plain_word(raw) {
+        fail syntax(at, "expected a single prefix of at least two characters")
+    }
+    Clause { field: "prefix", value: raw.to_lowercase(), at }
+}
+
+fn prefix_hits(index: Index, keys: Vec<str>, clause: Clause) -> Vec<u64> fails { Problem } {
+    let prefix = clause.value
+    let first = prefix_start(keys, prefix)
+    let stop = first
+    while stop < keys.len() && keys[stop].starts_with(prefix) {
+        if stop - first >= 128 { fail syntax(clause.at, "prefix matches over 128 words, narrow it or use suggest") }
+        stop += 1
+    }
+    let points: Vec<u64> = []
+    for i in first..stop {
+        let id = index.ids.get(keys[i]) ?? continue
+        for p in index.terms[id].positions { points.push(p) }
+    }
+    if stop > first + 1 { points.sort() }
+    points
+}

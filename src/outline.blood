@@ -76,6 +76,6 @@ fn scope_match(index: Index, line: Line, clause: Clause) -> bool {
 }
 
 fn known_field(name: str) -> bool {
-    name == "text" || name == "path" || name == "ext" || name == "line" ||
+    name == "text" || name == "prefix" || name == "path" || name == "ext" || name == "line" ||
         symbol_field(name) || scope_field(name)
 }

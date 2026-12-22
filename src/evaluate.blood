@@ -84,7 +84,7 @@ fn select_rows(index: Index, query: Query, groups: Vec<Vec<u64>>, id: u64, negat
     let op = query.ops[id]
     if op.name == "leaf" {
         let clause = query.clauses[op.clause]
-        if clause.field == "text" || symbol_field(clause.field) {
+        if clause.field == "text" || clause.field == "prefix" || symbol_field(clause.field) {
             return text_rows(groups[op.clause], index.lines.len(), op.clause, negate)
         }
         return filter_rows(index, clause, negate)
@@ -99,9 +99,13 @@ fn select_rows(index: Index, query: Query, groups: Vec<Vec<u64>>, id: u64, negat
 
 pub fn evaluate(index: Index, query: Query) -> Evaluation fails { Problem } {
     let result = Evaluation {}
+    let keys: Vec<str> = []
     for clause in query.clauses {
         if clause.field == "text" {
             result.groups.push(group_hits(phrase_terms(index, clause.value.split(" "))))
+        } else if clause.field == "prefix" {
+            if keys.len() == 0 { keys = vocabulary(index) }
+            result.groups.push(group_hits(prefix_hits(index, keys, clause)?))
         } else if symbol_field(clause.field) {
             result.groups.push(group_hits(symbol_hits(index, clause.value, clause.field)))
         } else { result.groups.push([]) }
