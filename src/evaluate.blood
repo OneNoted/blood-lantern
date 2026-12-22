@@ -36,20 +36,26 @@ fn text_rows(groups: Vec<u64>, size: u64, clause: u64, negate: bool) -> Vec<u64>
     rows
 }
 
+fn file_filter(path: str, clause: Clause) -> bool {
+    if clause.field == "path" { return path.contains(clause.value) }
+    if clause.field == "project" { return project_name(path) == clause.value }
+    if clause.field == "ext" { return path.to_lowercase().ends_with(".${clause.value}") }
+    true
+}
+
+fn line_filter_matches(index: Index, line: Line, clause: Clause, selected: bool) -> bool {
+    if clause.field == "line" { return line.number >= clause.lo && line.number <= clause.hi }
+    if scope_field(clause.field) { return scope_match(index, line, clause) }
+    selected
+}
+
 fn filter_rows(index: Index, clause: Clause, negate: bool) -> Vec<u64> {
     let selected: Vec<bool> = []
-    for path in index.files {
-        if clause.field == "path" { selected.push(path.contains(clause.value)) }
-        else if clause.field == "project" { selected.push(project_name(path) == clause.value) }
-        else if clause.field == "ext" { selected.push(path.to_lowercase().ends_with(".${clause.value}")) }
-        else { selected.push(true) }
-    }
+    for path in index.files { selected.push(file_filter(path, clause)) }
     let rows: Vec<u64> = []
     for row in 0..index.lines.len() {
         let line = index.lines[row]
-        let keep = if clause.field == "line" { line.number >= clause.lo && line.number <= clause.hi }
-            else if scope_field(clause.field) { scope_match(index, line, clause) }
-            else { selected[line.file] }
+        let keep = line_filter_matches(index, line, clause, selected[line.file])
         if keep != negate { rows.push(row << 32) }
     }
     rows

@@ -1,0 +1,84 @@
+namespace lantern
+
+fn inspect_line(index: Index, source: str, path: str, line: u64) -> Decision fails { Problem } {
+    let query = parse_query(source)?
+    let evaluated = evaluate(index, query)?
+    let stats = corpus(query)
+    count_terms(mut stats, index, evaluated)
+    let target = Target { path, line }
+    explain_line(index, query, evaluated, stats, target)?
+}
+
+test "decisions separate observed words from proof on a successful branch" {
+    let index = Index {}
+    add_file(mut index, "signal", "lamp lamp and key\nlamp\nkey")?
+    let source = "(lamp AND missing) OR key"
+    let note = inspect_line(index, source, "signal", 1)?
+    assert note.status == "matched" && note.ops == [true, false, false, true, true]
+    assert note.facts[0].tf == 2 && note.facts[0].present && note.facts[0].points == 0
+    assert note.facts[1].tf == 0 && !note.facts[1].present
+    assert note.facts[2].points == note.hit.score && note.hit.score > 0
+    assert note.facts[2].start == 14 && note.facts[2].stop == 17
+    let blocked = inspect_line(index, source, "signal", 2)?
+    assert blocked.status == "excluded" && blocked.hit.proof.len() == 0
+    assert blocked.facts[0].present && blocked.facts[0].tf == 1
+}
+
+test "traces count one proof per distinct leaf through negated subtrees" {
+    let index = Index {}
+    add_file(mut index, "x", "train lamp\nlamp hall\ntrain")?
+    let source = "NOT (NOT lamp OR hall) OR NOT NOT lamp"
+    let accepted = inspect_line(index, source, "x", 1)?
+    assert accepted.ops == [true, false, false, false, true, true, false, true, true]
+    assert accepted.facts.len() == 2 && accepted.hit.proof.len() == 1
+    assert accepted.hit.score == accepted.facts[0].points && accepted.hit.score > 0
+    let absent = inspect_line(index, "NOT hall", "x", 3)?
+    assert absent.status == "matched" && absent.hit.score == 0 && !absent.facts[0].present
+}
+
+test "why distinguishes skipped physical lines from missing source locations" {
+    let index = Index {}
+    add_file(mut index, "empty", "")?
+    add_file(mut index, "first", "a\nb\nc\n")?
+    add_file(mut index, "last", "\r\n-\r\nlamp\r\n!!!\n\n")?
+    for i in [1u64, 2u64, 4u64, 5u64] {
+        let note = inspect_line(index, "NOT key", "last", i)?
+        assert note.status == "unindexed" && note.facts.len() == 0 && note.ops.len() == 0
+        assert note.line.number == i && note.line.file == 2
+    }
+    let final = inspect_line(index, "*", "last", 4)?
+    assert final.line.origin == 11 && final.line.text == "!!!"
+    let present = inspect_line(index, "line:3", "last", 3)?
+    assert present.status == "matched" && present.line.origin == 5 && present.hit.score == 0
+    for target in [Target { path: "empty", line: 1 }, Target { path: "last", line: 6 },
+        Target { path: "absent", line: 1 }, Target { path: "first", line: 0 }] {
+        let failed = try { let _ = inspect_line(index, "*", target.path, target.line)?; false }
+            catch { Problem { .. } => true }
+        assert failed
+    }
+}
+
+test "field decisions check structure, relative paths and physical location" {
+    let index = Index {}
+    add_file(mut index, "yard/README.md", "# v1.2.3\n\n## Repairs\nsignal box lamp\n")?
+    let query = "section:Repairs version:1.2.3 kind:prose line:4 project:yard path:README ext:md si* BEFORE/1 lamp"
+    let note = inspect_line(index, query, "yard/README.md", 4)?
+    assert note.status == "matched" && note.facts.len() == 8
+    for fact in note.facts { assert fact.present }
+    assert note.facts[7].start == 0 && note.facts[7].stop == 15
+    assert note.hit.proof.len() == 1 && note.hit.proof[0].clause == 7
+    let miss = inspect_line(index, "ext:txt OR project:other OR section:unknown OR line:2", "yard/README.md", 4)?
+    for fact in miss.facts { assert !fact.present }
+}
+
+test "a decision can explain a matching row below the retained heap" {
+    let index = Index {}
+    let text = ""
+    for i in 0..123 { text.push("light\n") }
+    add_file(mut index, "yard", text)?
+    let source = "light OR train"
+    let top = search(index, parse_query(source)?, 1)?
+    let note = inspect_line(index, source, "yard", 123)?
+    assert note.hit.row == 122 && note.hit.score == top.hits[0].score
+    assert note.hit.proof[0].df == 123 && note.status == "matched"
+}

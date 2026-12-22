@@ -1,0 +1,117 @@
+namespace lantern
+
+struct Target {
+    path: str
+    line: u64
+}
+
+struct Fact {
+    present: bool = false
+    tf: u64 = 0
+    start: u64 = 0
+    stop: u64 = 0
+    points: u64 = 0
+}
+
+struct Decision {
+    line: Line
+    hit: Hit
+    status: str = "unindexed"
+    facts: Vec<Fact> = []
+    ops: Vec<bool> = []
+}
+
+fn target_row(index: Index, file: u64, number: u64) -> u64 {
+    let lo: u64 = 0
+    let hi = index.lines.len()
+    while lo < hi {
+        let middle = lo + (hi - lo) / 2
+        let line = index.lines[middle]
+        if line.file < file || (line.file == file && line.number < number) { lo = middle + 1 }
+        else { hi = middle }
+    }
+    lo
+}
+
+fn locate_target(index: Index, target: Target) -> Decision fails { Problem } {
+    let file = index.files.index_of(target.path) ?? fail Problem { why: "unknown source: ${target.path}" }
+    let row = target_row(index, file, target.line)
+    if row < index.lines.len() {
+        let line = index.lines[row]
+        if line.file == file && line.number == target.line {
+            return Decision { line, hit: Hit { row }, status: "excluded" }
+        }
+    }
+    let cursor = Lines { raw: index.sources[file] }
+    if row > 0 && index.lines[row - 1].file == file {
+        let prior = index.lines[row - 1]
+        cursor.offset = prior.origin
+        cursor.number = prior.number - 1
+    }
+    while cursor.offset < cursor.raw.len && cursor.number < target.line {
+        let text = next_line(mut cursor, target.path)?
+        if cursor.number == target.line {
+            let line = Line { file, number: target.line, origin: cursor.origin, text, length: 0 }
+            return Decision { line, hit: Hit { row: ROW_LIMIT } }
+        }
+    }
+    fail Problem { why: "no physical line ${target.line} in ${target.path}" }
+}
+
+fn selected_row(selected: Vec<u64>, row: u64) -> Option<u64> {
+    let lo: u64 = 0
+    let hi = selected.len()
+    while lo < hi {
+        let middle = lo + (hi - lo) / 2
+        let value = selected[middle] >> 32
+        if value == row { return .Some { value: selected[middle] } }
+        if value < row { lo = middle + 1 } else { hi = middle }
+    }
+    .None
+}
+
+fn observed(index: Index, clause: Clause, groups: Vec<u64>, row: u64, at: u64) -> Fact {
+    if !scoring_field(clause.field) {
+        let line = index.lines[row]
+        let selected = file_filter(index.files[line.file], clause)
+        return Fact { present: line_filter_matches(index, line, clause, selected) }
+    }
+    if at == groups.len() || line_id(groups[at]) != row { return Fact {} }
+    let group = groups[at]
+    Fact { present: true, tf: token_id(group), start: byte_start(group), stop: byte_end(group) }
+}
+
+fn decisions(query: Query, facts: Vec<Fact>) -> Vec<bool> {
+    let values: Vec<bool> = []
+    for op in query.ops {
+        let value = if op.name == "leaf" { facts[op.clause].present }
+            else if op.name == "NOT" { !values[op.left] }
+            else if op.name == "AND" { values[op.left] && values[op.right] }
+            else { values[op.left] || values[op.right] }
+        values.push(value)
+    }
+    values
+}
+
+fn explain_line(index: Index, query: Query, matches: Evaluation, stats: Corpus, target: Target) -> Decision fails { Problem } {
+    let note = locate_target(index, target)?
+    if note.status == "unindexed" { return note }
+    let row = note.hit.row
+    let offsets: Vec<u64> = []
+    for i in 0..query.clauses.len() {
+        let groups = matches.groups[i]
+        let at = row_start(groups, row)
+        offsets.push(at)
+        note.facts.push(observed(index, query.clauses[i], groups, row, at))
+    }
+    note.ops = decisions(query, note.facts)
+    if selected_row(matches.rows, row) is .Some(selected) {
+        note.status = "matched"
+        note.hit = rank_row(index, matches, weights(stats, query), mut offsets, selected)
+        for part in note.hit.proof { note.facts[part.clause].points = part.points }
+    }
+    if note.ops[query.root] != (note.status == "matched") {
+        fail Problem { why: "line decision disagrees with result membership" }
+    }
+    note
+}
