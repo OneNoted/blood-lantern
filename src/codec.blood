@@ -1,0 +1,60 @@
+namespace lantern
+
+struct Reader {
+    data: std.bytes.Bytes
+    pos: u64 = 0
+}
+
+fn damaged(input: Reader, message: str) -> Problem {
+    Problem { why: "index offset ${input.pos}: $message" }
+}
+
+fn put_number(mut output: std.bytes.Bytes, value: u64) {
+    let n = value
+    while n >= 128 {
+        output.push(((n & 127) | 128).to_u8())
+        n >>= 7
+    }
+    output.push(n.to_u8())
+}
+
+fn number(mut input: Reader) -> u64 fails { Problem } {
+    let value: u64 = 0
+    for group in 0..5 {
+        if input.pos == input.data.len() { fail damaged(input, "truncated integer") }
+        let b = input.data[input.pos].to_u64()
+        input.pos += 1
+        if group == 4 && b > 15 { fail damaged(input, "integer overflow") }
+        value |= (b & 127) << (group * 7)
+        if b < 128 {
+            if group > 0 && b == 0 { fail damaged(input, "redundant integer byte") }
+            return value
+        }
+    }
+    fail damaged(input, "unterminated integer")
+}
+
+fn take(mut input: Reader, length: u64) -> std.bytes.Bytes fails { Problem } {
+    if length > input.data.len() - input.pos { fail damaged(input, "truncated block") }
+    let start = input.pos
+    input.pos += length
+    input.data[start..input.pos]
+}
+
+fn put_string(mut output: std.bytes.Bytes, text: str) {
+    put_number(mut output, text.len)
+    output.push_str(text)
+}
+
+fn get_string(mut input: Reader, maximum: u64) -> str fails { Problem } {
+    let length = number(mut input)?
+    if length > maximum { fail damaged(input, "text exceeds $maximum bytes") }
+    let content = take(mut input, length)?
+    try { std.text.from_utf8_slice(content.view_of())? } catch {
+        std.Malformed { at } => fail damaged(input, "invalid UTF-8 at text byte $at"),
+    }
+}
+
+fn consumed(input: Reader) fails { Problem } {
+    if input.pos != input.data.len() { fail damaged(input, "trailing bytes") }
+}
