@@ -17,15 +17,19 @@ fn next_line(mut lines: Lines, path: str) -> str fails { Problem } {
     lines.raw[begin..end]
 }
 
-fn check_capacity(index: Index, path: str, size: u64, rows: u64, tokens: u64) fails { Problem } {
+fn check_budget(files: Vec<str>, path: str, incoming: u64, size: u64, rows: u64, tokens: u64) fails { Problem } {
     if path.len == 0 || path.len > 4096 || path.contains("\x00") { fail Problem { why: "invalid file name" } }
-    if index.files.contains(path) { fail Problem { why: "duplicate path: $path" } }
-    if index.files.len() >= 512 { fail Problem { why: "expected at most 512 files" } }
-    if size > FILE_LIMIT || index.size + size > COLLECTION_LIMIT {
+    if files.contains(path) { fail Problem { why: "duplicate path: $path" } }
+    if files.len() >= 512 { fail Problem { why: "expected at most 512 files" } }
+    if incoming > FILE_LIMIT || size > COLLECTION_LIMIT {
         fail Problem { why: "input exceeds byte limit: $path" }
     }
-    if index.lines.len() + rows > ROW_LIMIT { fail Problem { why: "index exceeds $ROW_LIMIT lines" } }
-    if index.tokens + tokens > TOKEN_LIMIT { fail Problem { why: "index exceeds $TOKEN_LIMIT words" } }
+    if rows > ROW_LIMIT { fail Problem { why: "index exceeds $ROW_LIMIT lines" } }
+    if tokens > TOKEN_LIMIT { fail Problem { why: "index exceeds $TOKEN_LIMIT words" } }
+}
+
+fn check_capacity(index: Index, path: str, size: u64, rows: u64, tokens: u64) fails { Problem } {
+    check_budget(index.files, path, size, index.size + size, index.lines.len() + rows, index.tokens + tokens)?
 }
 
 fn source_index(path: str, text: str) -> Index fails { Problem } {
