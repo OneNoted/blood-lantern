@@ -56,6 +56,15 @@ mise run run -- sync yard.lnt examples/yard --dry-run
 
 The [update guide](docs/updates.md) covers changed sources, indexing an editor buffer over stdin and optional pruning. Tree scans use sorted, root-relative paths. Only new or changed files are reindexed.
 
+## Explore results
+
+```sh
+mise run run -- facets --index yard.lnt scope 'lamp OR box'
+mise run run -- search --index yard.lnt --context 1 --spans 'section:fixed lamp'
+```
+
+Use [facets, context and spans](docs/results.md) to compare file and section counts, include surrounding physical lines and show every visible match. JSON output carries original byte offsets for editor integration.
+
 ## Navigate code and release notes
 
 ```sh
@@ -85,4 +94,4 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations.
 
-Read the [0.5.0 release notes](docs/releases/v0.5.0.md), [0.4.0 release notes](docs/releases/v0.4.0.md), [0.3.0 release notes](docs/releases/v0.3.0.md), [0.2.0 release notes](docs/releases/v0.2.0.md) and [0.1.0 release notes](docs/releases/v0.1.0.md).
+Read the [0.6.0 release notes](docs/releases/v0.6.0.md), [0.5.0 release notes](docs/releases/v0.5.0.md), [0.4.0 release notes](docs/releases/v0.4.0.md), [0.3.0 release notes](docs/releases/v0.3.0.md), [0.2.0 release notes](docs/releases/v0.2.0.md) and [0.1.0 release notes](docs/releases/v0.1.0.md).

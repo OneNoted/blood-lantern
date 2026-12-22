@@ -45,6 +45,7 @@ The `Fixed` title belongs to `Bracken Yard 2.4.0`. The line about the signal box
 | `kind:release` | Only titles introducing a release |
 | `version:2.4.0` | Lines under that exact release, including its heading |
 | `version:unreleased` | Changes under an Unreleased title |
+| `kind:prose` | Body lines under a heading, excluding fenced examples |
 | `kind:code` | Lines within a fenced code example, including a searchable fence line |
 
 The first standalone semantic version or `Unreleased` in a heading starts a release. Versions accept an optional `v`, three nonnegative decimal components and optional prerelease and build identifiers. Numeric components and numeric prerelease identifiers disallow leading zeros. Version suffixes keep their case and participate in equality. A nested release overrides the outer version until its section closes. Labels come from titles, independent of file names.

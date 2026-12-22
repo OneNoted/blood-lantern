@@ -23,6 +23,7 @@ const HELP: str = """
     Boolean operators    NOT   AND   OR   ( ... )   *
     Source filters       path:guide   ext:md   line:2..8   def:tokenize   ref:tokenize
     Structure            kind:fn   scope:Item   access:public   version:2.4.0   section:Fixed
+    Facet fields         path   dir   ext   scope   kind   access   version
     """
 
 fn visible(text: str) -> str {
