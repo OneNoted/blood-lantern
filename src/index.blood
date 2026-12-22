@@ -13,6 +13,7 @@ pub struct Line {
     number: u64
     text: str
     length: u64
+    origin: u64
     scope: u64 = NO_SCOPE
     fenced: bool = false
 }
@@ -25,6 +26,7 @@ pub struct Term {
 
 pub struct Index {
     files: Vec<str> = []
+    sources: Vec<str> = []
     lines: Vec<Line> = []
     terms: Vec<Term> = []
     lexicon: Vec<str> = []

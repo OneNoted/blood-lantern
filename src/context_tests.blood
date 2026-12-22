@@ -1,0 +1,46 @@
+namespace lantern
+
+test "file-relative origins remain stable across blank lines, Unicode and merged snapshots" {
+    let a = "lamp\n"
+    let b = "雪\r\n\r\n---\n  lamp\r\n}\n\nlast"
+    let archive = Archive {}
+    include_source(mut archive, encode_source("a", a)?)?
+    include_source(mut archive, encode_source("b", b)?)?
+    let direct = Index {}
+    add_file(mut direct, "a", a)?
+    add_file(mut direct, "b", b)?
+    let loaded = materialize(archive, true)?
+    for index in [direct, loaded] {
+        assert index.sources[1] == b && index.lines[2].origin == 11
+        let rows = neighbors(index, 2, 4)
+        assert rows.len() == 6
+        assert rows[0].number == 1 && rows[0].text == "雪" && rows[0].bytes == 3
+        assert rows[1].number == 2 && rows[1].text == "" && rows[1].origin == 5
+        assert rows[2].number == 3 && rows[2].text == "---"
+        assert rows[3].number == 5 && rows[3].text == "}" && rows[3].origin == 19
+        assert rows[4].text == "" && rows[5].text == "last"
+        assert neighbors(index, 0, 5).len() == 0
+        assert neighbors(index, 3, 1)[0].number == 6
+    }
+}
+
+test "context clips on code point boundaries and distinguishes empty from omitted neighbors" {
+    let index = Index {}
+    let long = "x"
+    for i in 0..55 { long.push("雪") }
+    add_file(mut index, "a", "$long\nlamp\n\n")?
+    let rows = neighbors(index, 1, 1)
+    assert rows[0].bytes == 166 && rows[0].text.len == 142 && !rows[0].text.contains("�")
+    assert rows.len() == 2 && rows[1].text == "" && rows[1].bytes == 0
+    let opts = search_options(["session", "--context", "2", "--json", "a"])?
+    let json = reply(index, opts, Prompt { text: "lamp" }).text
+    assert json.contains("\"origin\":167") && json.contains("\"context\":[{\"line\":1")
+    let text = reply(index, SearchOptions { context: 1 }, Prompt { text: "lamp" }).text
+    assert text.contains("…\n  > 2 | [lamp]\n    3 | ")
+    for bad in [["search", "--context", "6"], ["search", "--context", "0"],
+                ["search", "--context"], ["count", "--context", "1"],
+                ["search", "--context", "1", "--context", "2"]] {
+        let rejected = try { let _ = search_options(bad)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+}

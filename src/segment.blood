@@ -3,12 +3,14 @@ namespace lantern
 struct Lines {
     raw: str
     offset: u64 = 0
+    origin: u64 = 0
     number: u64 = 0
 }
 
 fn next_line(mut lines: Lines, path: str) -> str fails { Problem } {
     if lines.offset >= lines.raw.len { fail Problem { why: "missing line in $path" } }
     let begin = lines.offset
+    lines.origin = begin
     let end = lines.raw.find_from("\n", begin) ?? lines.raw.len
     lines.number += 1
     lines.offset = end + 1
@@ -39,6 +41,7 @@ fn source_index(path: str, text: str) -> Index fails { Problem } {
     check_capacity(source, path, text.len, 0, 0)?
     if text.contains("\x00") { fail Problem { why: "NUL in $path" } }
     source.files.push(path)
+    source.sources.push(text)
     source.size = text.len
     let cursor = Lines { raw: text }
     while cursor.offset < text.len {
@@ -48,14 +51,14 @@ fn source_index(path: str, text: str) -> Index fails { Problem } {
         if words.len() == 0 { continue }
         if source.tokens + words.len() > TOKEN_LIMIT { fail Problem { why: "index exceeds $TOKEN_LIMIT words" } }
         if source.lines.len() == ROW_LIMIT { fail Problem { why: "index exceeds $ROW_LIMIT lines" } }
-        let line = Line { file: 0, number: cursor.number, text: body, length: words.len() }
+        let line = Line { file: 0, number: cursor.number, origin: cursor.origin, text: body, length: words.len() }
         append_line(mut source, line, words)
     }
     source
 }
 
 fn append_source(mut index: Index, source: Index) fails { Problem } {
-    if source.files.len() != 1 { fail Problem { why: "expected a single source" } }
+    if source.files.len() != 1 || source.sources.len() != 1 { fail Problem { why: "expected a single source" } }
     let path = source.files[0]
     check_capacity(index, path, source.size, source.lines.len(), source.tokens)?
     let file = index.files.len()
@@ -65,6 +68,7 @@ fn append_source(mut index: Index, source: Index) fails { Problem } {
     }
     let shift = index.lines.len() << 48
     index.files.push(path)
+    index.sources.push(source.sources[0])
     index.size += source.size
     index.tokens += source.tokens
     for line in source.lines {

@@ -19,7 +19,7 @@ fn restore_rows(mut input: Reader, source: Segment, mut index: Index) -> Address
         if length == 0 || length * 2 > body.len + 1 || table.slots.len() + length > source.tokens {
             fail damaged(input, "impossible line length")
         }
-        index.lines.push(Line { file: 0, number: lines.number, text: body, length })
+        index.lines.push(Line { file: 0, number: lines.number, origin: lines.origin, text: body, length })
         for ordinal in 0..length { table.slots.push(pack(row, ordinal, 0, 0)) }
     }
     if table.slots.len() != source.tokens { fail damaged(input, "token total disagrees with lines") }
@@ -77,7 +77,7 @@ fn restore_list(mut input: Reader, mut table: Addresses, mut index: Index) fails
 }
 
 fn restore_source(source: Segment) -> Index fails { Problem } {
-    let index = Index { files: [source.path], size: source.text.len, tokens: source.tokens }
+    let index = Index { files: [source.path], sources: [source.text], size: source.text.len, tokens: source.tokens }
     let input = Reader { data: source.data, pos: source.table }
     let table = restore_rows(mut input, source, mut index)?
     let terms = number(mut input)?

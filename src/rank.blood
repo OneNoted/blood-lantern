@@ -19,6 +19,7 @@ pub struct Hit {
 
 pub struct Results {
     total: u64
+    context: u64 = 0
     hits: Vec<Hit> = []
 }
 
