@@ -23,6 +23,8 @@ fn result_limit(text: str) -> u64 fails { Problem } {
 fn search_options(args: Vec<str>) -> SearchOptions fails { Problem } {
     let opts = SearchOptions {}
     let limited = false
+    let ranked = args[0] == "search" || args[0] == "session"
+    let has_limit = ranked || args[0] == "suggest"
     while opts.next < args.len() && args[opts.next].starts_with("--") {
         let key = args[opts.next]
         opts.next += 1
@@ -31,12 +33,9 @@ fn search_options(args: Vec<str>) -> SearchOptions fails { Problem } {
             if opts.next == args.len() || args[opts.next] == "" { fail Problem { why: "missing index path" } }
             opts.archive = args[opts.next].clone()
             opts.next += 1
-        } else if key == "--json" && !opts.json &&
-            (args[0] == "search" || args[0] == "session" || args[0] == "outline") { opts.json = true }
-        else if args[0] != "search" && args[0] != "session" {
-            fail Problem { why: "unknown or repeated option $key" }
-        } else if key == "--explain" && !opts.explain { opts.explain = true }
-        else if key == "--limit" && !limited {
+        } else if key == "--json" && !opts.json && (has_limit || args[0] == "outline") { opts.json = true }
+        else if key == "--explain" && !opts.explain && ranked { opts.explain = true }
+        else if key == "--limit" && !limited && has_limit {
             if opts.next == args.len() { fail Problem { why: "missing value for --limit" } }
             opts.limit = result_limit(args[opts.next])?
             opts.next += 1

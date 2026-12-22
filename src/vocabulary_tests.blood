@@ -1,0 +1,41 @@
+namespace lantern
+
+test "dictionary lower bound handles absent keys, Unicode and an empty index" {
+    let keys = ["alpha", "alphabet", "bench", "reed", "signal", "área", "雪"]
+    assert prefix_start([], "a") == 0
+    assert prefix_start(keys, "a") == 0
+    assert prefix_start(keys, "alphabet") == 1
+    assert prefix_start(keys, "sea") == 4 && prefix_start(keys, "signal") == 4
+    assert prefix_start(keys, "á") == 5 && prefix_start(keys, "雪") == 6
+    assert prefix_start(keys, "駅") == 7
+}
+
+test "suggestions prefer document frequency, then counts and lexical order" {
+    let index = Index {}
+    add_file(mut index, "a", "train travel tram trace train train train\ntram trace travel travel\n")?
+    index.lexicon = vocabulary(index)
+    let matches = suggestions(index, "tr", 3)
+    assert matches.total == 4 && matches.hits.len() == 3
+    assert matches.hits[0].word == "travel" && matches.hits[0].uses == 3
+    assert matches.hits[1].word == "trace" && matches.hits[2].word == "tram"
+    assert suggestion_report(matches, false).contains("travel  lines=2 uses=3")
+    add_file(mut index, "b", "trailing trailing\n")?
+    let again = suggestions(index, "tr", 100)
+    assert again.total == 5 && again.hits[3].word == "train" && again.hits[4].word == "trailing"
+    assert suggestions(index, "traine", 5).total == 0
+}
+
+test "suggest exposes raw words and their accounting in JSON" {
+    let index = Index {}
+    add_file(mut index, "a", "Åre år ångström\nÅre station")?
+    let matches = suggestions(index, suggestion_key("Å")?, 1)
+    assert matches.total == 3 && matches.hits[0].word == "åre"
+    assert suggestion_report(matches, true) == "{\"total\":3,\"suggestions\":[{\"word\":\"åre\",\"lines\":2,\"uses\":2}]}"
+    assert suggestion_report(suggestions(index, "", 1), false).starts_with("matches=4 shown=1")
+    assert suggestion_key("*")? == ""
+    for input in ["", "hi*", "one-two", "word!", " two"] {
+        let rejected = false
+        try { let _ = suggestion_key(input)? } catch { Problem { .. } => { rejected = true } }
+        assert rejected
+    }
+}

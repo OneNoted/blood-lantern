@@ -63,6 +63,7 @@ fn send_reply(answer: Prompt, opts: SearchOptions) -> bool needs { std.sys.Stdio
 fn session(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
     let opts = search_options(args)?
     let index = load_input(opts, args, opts.next)?
+    index.lexicon = vocabulary(index)
     let prompt = !opts.json && std.sys.Stdio.is_tty(0)
     let input = SessionInput {}
     let status: u8 = 0

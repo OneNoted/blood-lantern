@@ -1,0 +1,91 @@
+namespace lantern
+
+pub struct Suggestion {
+    word: str
+    lines: u64
+    uses: u64
+}
+
+pub struct Suggestions {
+    total: u64 = 0
+    hits: Vec<Suggestion> = []
+}
+
+fn vocabulary(index: Index) -> Vec<str> {
+    if index.lexicon.len() == index.terms.len() { return index.lexicon }
+    let keys: Vec<str> = index.ids.keys()
+    keys.sort()
+    keys
+}
+
+fn prefix_start(keys: Vec<str>, prefix: str) -> u64 {
+    let low: u64 = 0
+    let high = keys.len()
+    while low < high {
+        let middle = low + (high - low) / 2
+        if keys[middle] < prefix { low = middle + 1 }
+        else { high = middle }
+    }
+    low
+}
+
+fn plain_word(text: str) -> bool {
+    if text.len == 0 { return false }
+    for c in text.bytes() {
+        if c < 128 && !std.text.is_ascii_alnum(c) { return false }
+    }
+    true
+}
+
+fn suggestion_key(raw: str) -> str fails { Problem } {
+    if raw == "*" { return "" }
+    if raw.len > 1024 || !plain_word(raw) {
+        fail Problem { why: "expected a single word prefix up to 1024 bytes or *" }
+    }
+    raw.to_lowercase()
+}
+
+fn suggestions(index: Index, prefix: str, limit: u64) -> Suggestions {
+    let keys = vocabulary(index)
+    let top: Vec<Hit> = []
+    let output = Suggestions {}
+    let first = prefix_start(keys, prefix)
+    for i in first..keys.len() {
+        if !keys[i].starts_with(prefix) { break }
+        let id = index.ids.get(keys[i]) ?? continue
+        let term = index.terms[id]
+        let score = (term.frequency << 32) | term.positions.len()
+        retain(mut top, Hit { row: i, score }, limit)
+        output.total += 1
+    }
+    finish_heap(mut top)
+    for candidate in top {
+        output.hits.push(Suggestion {
+            word: keys[candidate.row], lines: candidate.score >> 32, uses: candidate.score & 0xffffffff,
+        })
+    }
+    output
+}
+
+fn suggestion_report(matches: Suggestions, json: bool) -> str {
+    let parts: Vec<str> = []
+    for item in matches.hits {
+        if json {
+            parts.push("{\"word\":${quote(item.word)},\"lines\":${item.lines},\"uses\":${item.uses}}")
+        } else { parts.push("${visible(item.word)}  lines=${item.lines} uses=${item.uses}") }
+    }
+    if json { return "{\"total\":${matches.total},\"suggestions\":[${std.text.join(parts, ",")}]}" }
+    let report = "matches=${matches.total} shown=${parts.len()}"
+    if parts.len() > 0 { report.push("\n${std.text.join(parts, "\n")}") }
+    report
+}
+
+fn suggest_files(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let opts = search_options(args)?
+    if opts.next == args.len() { fail Problem { why: "missing word prefix" } }
+    let key = suggestion_key(args[opts.next])?
+    let index = load_input(opts, args, opts.next + 1)?
+    let matches = suggestions(index, key, opts.limit)
+    std.sys.Stdio.println(suggestion_report(matches, opts.json))
+    if matches.total == 0 { 1u8 } else { 0u8 }
+}

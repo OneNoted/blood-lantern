@@ -27,6 +27,7 @@ pub struct Index {
     files: Vec<str> = []
     lines: Vec<Line> = []
     terms: Vec<Term> = []
+    lexicon: Vec<str> = []
     ids: Map<str, u64> = Map.new()
     scopes: Vec<Scope> = []
     symbols: Map<str, u64> = Map.new()
