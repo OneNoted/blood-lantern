@@ -1,0 +1,122 @@
+:root {
+  color-scheme: light;
+  --paper: #fcfcf8;
+  --panel: #f3f5ef;
+  --ink: #172f32;
+  --soft: #5d706e;
+  --rule: #d7dfd8;
+  --accent: #126957;
+  --selected: #dcece3;
+  --gold: #ffd281;
+  --night: #123737;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font: 15px/1.5 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+body { height: 100vh; height: 100dvh; display: flex; flex-direction: column }
+button, input, select { font: inherit; color: inherit }
+button { border: 0; cursor: pointer; background: transparent }
+input { min-width: 0 }
+:focus-visible { outline: 3px solid #178774; outline-offset: -2px }
+button:disabled { opacity: .42; cursor: default }
+[hidden], .mobile-only { display: none !important }
+.masthead, .identity, .book-info, .source-header, .source-title, .paging, #location, .tabs, .filter-box {
+  display: flex; align-items: center;
+}
+.masthead {
+  color: #fbfcf4; background: var(--night); justify-content: space-between;
+  padding: 18px 26px; gap: 20px; flex: none;
+}
+.identity { min-width: 0; gap: 10px }
+.identity svg { color: var(--gold); flex: none }
+.identity strong { font-family: Georgia, serif; font-size: 25px; letter-spacing: -.5px; font-weight: normal }
+.divider { width: 1px; align-self: stretch; margin: 6px 8px; background: #52716a; flex: none }
+#book-title, #file-path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#book-title { color: #cee3d9; font-size: 15px }
+.book-info { gap: 20px; color: #b6d2c8; font-size: 13px; white-space: nowrap }
+.offline { display: inline-flex; gap: 8px; align-items: center; color: #e3f0e2 }
+.offline::before { content: ""; height: 7px; width: 7px; border-radius: 50%; background: #94dba4 }
+#workspace { display: grid; grid-template-columns: clamp(244px, 23vw, 344px) minmax(0, 1fr); flex: 1; min-height: 0 }
+.library, .source { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
+.library { border-right: 1px solid var(--rule); background: var(--panel) }
+.tabs { gap: 14px; padding: 14px 18px 0; border-bottom: 1px solid var(--rule) }
+.tabs button { padding: 4px 3px 12px; font-size: 14px; font-weight: 600; color: var(--soft); border-bottom: 2px solid transparent }
+.tabs [aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+.filter-box {
+  padding: 7px 10px; margin: 16px; border: 1px solid #c6d2cb; background: var(--paper);
+  border-radius: 7px; color: var(--soft); gap: 7px;
+}
+.filter-box:focus-within { outline: 2px solid var(--accent) }
+.filter-box input { flex: 1; font-size: 14px; outline: 0; border: 0; background: transparent; color: var(--ink) }
+.items { overflow: auto; padding: 0 9px 16px; flex: 1; min-height: 0 }
+.entry {
+  text-align: left; width: 100%; display: grid; gap: 3px; margin-bottom: 2px;
+  padding: 11px 12px; border-radius: 6px; border-left: 3px solid transparent;
+}
+.entry-title { font-weight: 550; font-size: 14px; overflow-wrap: anywhere }
+.entry-info { color: var(--soft); font-size: 12px; overflow-wrap: anywhere }
+.entry:hover, .small:enabled:hover { background: #e5ebe5 }
+.entry[aria-current=true] { background: var(--selected); color: var(--accent); border-color: var(--accent) }
+.entry[aria-current=true] .entry-info { color: #355f52 }
+.summary, .paging { border-top: 1px solid var(--rule); font-size: 13px; color: var(--soft); flex: none }
+.summary { padding: 17px 20px }
+.paging { min-height: 54px; padding: 10px 24px; justify-content: space-between; gap: 6px }
+#location { gap: 6px }
+#go-line {
+  background: var(--paper); color: var(--ink); width: 6em; padding: 3px 6px; font: 13px var(--mono);
+  border: 1px solid #c2cec6; border-radius: 4px; text-align: right;
+}
+.source-header { padding: 20px 26px; border-bottom: 1px solid var(--rule); justify-content: space-between; gap: 20px }
+.source-title { min-width: 0; gap: 12px }
+#file-path { font-size: 16px; font-weight: 600 }
+.muted { color: var(--soft); font-size: 13px }
+#file-meta { white-space: nowrap }
+#source-scroll { position: relative; overflow: auto; flex: 1; min-height: 0; padding-block: 14px }
+#source-lines { font: 14px/1.8 var(--mono); min-width: 100%; width: max-content; tab-size: 4 }
+.code-line { display: flex; white-space: pre; border-left: 3px solid transparent; min-height: 1.8em }
+.code-line:hover { background: var(--panel) }
+.code-line.active { border-left-color: #b68120; background: #fff3d8 }
+.gutter {
+  text-align: right; position: sticky; left: 0; width: 5.2em; padding-right: 1.2em;
+  color: #758781; font-size: 12.5px; background: var(--paper); font-variant-numeric: tabular-nums;
+}
+.code-line.active .gutter, .code-line:hover .gutter { background: inherit; color: var(--ink) }
+.source-tools { display: flex; align-items: center; gap: 12px }
+.small[aria-pressed=true] { color: var(--accent); background: var(--selected); border-color: #b6d2c8 }
+.wrapped #source-lines { width: 100% }
+.wrapped .line-body { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; padding-right: 14px }
+.wrapped .gutter { flex: none; align-self: flex-start }
+.line-body { padding-inline: 12px 40px; unicode-bidi: plaintext }
+mark { background: var(--gold); color: #371900; border-radius: 2px }
+.small {
+  font-weight: 550; font-size: 13px; padding: 6px 10px; border: 1px solid #cdd7cf;
+  color: var(--ink); border-radius: 6px;
+}
+.more { margin: 10px }
+.empty, noscript, #failure { padding: 24px; color: var(--soft); font: 14px/1.6 system-ui, sans-serif }
+#failure { color: #9c351a; background: #ffeae2 }
+@media (max-width: 900px) {
+  #file-meta { display: none }
+  .source-header { padding: 16px 18px }
+  .paging { padding: 9px 13px }
+  .book-info { gap: 12px }
+}
+@media (max-width: 680px) {
+  .masthead { padding: 12px 14px; gap: 10px }
+  .identity { gap: 6px }
+  .identity strong { font-size: 21px }
+  #book-title { font-size: 13px }
+  #book-count { display: none }
+  #workspace { grid-template-columns: minmax(0, 1fr) }
+  body[data-panel=files] .source, body:not([data-panel=files]) .library { display: none }
+  .mobile-only { display: inline-block !important }
+  #source-lines { font-size: 13px }
+  .gutter { width: 4em; padding-right: .8em; font-size: 12px }
+  #line-total { display: none }
+  .paging, .small { font-size: 12px }
+  .paging { padding-inline: 8px }
+  .small { padding: 7px }
+}

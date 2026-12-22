@@ -8,6 +8,7 @@ const HELP: str = """
     lantern sources INDEX [--json]
     lantern show INDEX LABEL
     lantern verify INDEX
+    lantern export INDEX OUTPUT.html [--title TITLE]
     lantern outline [--json] [--index INDEX] [FILE...]
     lantern search [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] QUERY [FILE...]
     lantern session [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] [FILE...]
@@ -78,6 +79,10 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
     }
     if (args[0] == "scan" || args[0] == "sync") && args.len() >= 3 {
         std.sys.Stdio.println(scan_tree(args)?)
+        return 0u8
+    }
+    if args[0] == "export" {
+        std.sys.Stdio.println(export_html(args)?)
         return 0u8
     }
     if args[0] == "build" && args.len() >= 3 {

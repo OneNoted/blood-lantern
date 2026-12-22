@@ -11,7 +11,7 @@ fn read_archive(path: str) -> Archive needs { std.sys.Fs } fails { Problem, std.
     open_archive(archive_input(path)?)?
 }
 
-fn create_archive(path: str, data: std.bytes.Bytes) needs { std.sys.Fs } fails { std.sys.IoError } {
+fn create_output(path: str, data: std.bytes.Bytes) needs { std.sys.Fs } fails { std.sys.IoError } {
     let handle = std.sys.Fs.open(path, .CreateNew)?
     try {
         std.sys.Fs.write_all(handle, data.view_of())?
@@ -39,7 +39,7 @@ fn build_archive(path: str, sources: Vec<str>) -> str needs { std.sys.Fs } fails
         include_source(mut archive, source)?
     }
     let data = archive_bytes(archive)?
-    create_archive(path, data)?
+    create_output(path, data)?
     "built ${archive_summary(archive, data.len())}"
 }
 

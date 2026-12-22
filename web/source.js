@@ -1,0 +1,182 @@
+"use strict"
+
+const LanternSource = (() => {
+  const get = id => document.getElementById(id)
+  const number = n => n.toLocaleString("en-US")
+  const decoder = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true})
+  const encoder = new TextEncoder()
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag)
+    node.className = className
+    node.textContent = text
+    return node
+  }
+
+  function paint(node, text, spans) {
+    if (!spans?.length) {
+      node.textContent = text
+      return
+    }
+    const raw = encoder.encode(text)
+    let pos = 0
+    for (const [start, end] of spans) {
+      if (start < pos || end <= start || end > raw.length) continue
+      node.append(decoder.decode(raw.subarray(pos, start)))
+      node.append(element("mark", "", decoder.decode(raw.subarray(start, end))))
+      pos = end
+    }
+    node.append(decoder.decode(raw.subarray(pos)))
+  }
+
+  function mount(index) {
+    const list = get("library-list")
+    const filter = get("file-filter")
+    const scroll = get("source-scroll")
+    const go = get("go-line")
+    const batch = 96
+    const state = {file: null, line: 1, start: 1, mode: "files", take: 80, spans: []}
+
+    function entry(label, detail, selected, action) {
+      const button = element("button", "entry", "")
+      button.type = "button"
+      button.setAttribute("aria-current", selected ? "true" : "false")
+      const title = element("span", "entry-title", label)
+      title.dir = "auto"
+      button.append(title, element("span", "entry-info", detail))
+      button.addEventListener("click", action)
+      return button
+    }
+
+    function library() {
+      const files = state.mode === "files"
+      const input = filter.value.trim().toLowerCase()
+      const nodes = []
+      const items = files ? index.files : index.scopes
+      let total = 0
+      for (const item of items) {
+        const label = files ? item.path : item.qualified
+        if (!label.toLowerCase().includes(input)) continue
+        total++
+        if (total > state.take) continue
+        if (files) {
+          const base = label.split("/").pop() || label
+          const folder = label.slice(0, label.length - base.length)
+          const detail = folder || number(item.lines) + " lines"
+          const button = entry(base, detail, item === state.file, () => open(item.id, 1))
+          button.title = label
+          nodes.push(button)
+        } else {
+          const file = index.files[item.file]
+          const selected = file === state.file && state.line === item.first
+          const detail = item.kind + " · " + file.path + " · " + number(item.first)
+          nodes.push(entry(label, detail, selected, () => open(item.file, item.first)))
+        }
+      }
+      if (!nodes.length) nodes.push(element("p", "empty", files ? "No files found." : "No matching declarations or headings."))
+      if (total > state.take) {
+        const more = element("button", "small more", "Show more")
+        more.type = "button"
+        more.addEventListener("click", () => { state.take += 80; library() })
+        nodes.push(more)
+      }
+      list.replaceChildren(...nodes)
+      get("library-count").textContent = number(total) + (files ? " files" : " entries")
+    }
+
+    function switchList(mode) {
+      state.mode = mode
+      state.take = 80
+      const files = mode === "files"
+      get("files-tab").setAttribute("aria-pressed", String(files))
+      get("outline-tab").setAttribute("aria-pressed", String(!files))
+      filter.value = ""
+      filter.placeholder = files ? "Filter files" : "Find a name or heading"
+      filter.setAttribute("aria-label", filter.placeholder)
+      list.scrollTop = 0
+      library()
+      filter.focus()
+    }
+
+    function showPage() {
+      const file = state.file
+      const content = get("source-lines")
+      const lines = file ? LanternReader.sourceLines(file, state.start, batch) : []
+      get("file-path").textContent = file?.path || "Empty collection"
+      get("file-meta").textContent = file ? number(file.words) + " words  ·  " + number(file.raw.length) + " bytes" : ""
+      get("previous").disabled = !file || state.start <= 1
+      get("next").disabled = !file || state.start + batch > file.lines
+      go.disabled = !file?.lines
+      go.max = String(file?.lines || 1)
+      go.value = file?.lines ? String(state.line) : ""
+      get("line-total").textContent = "of " + number(file?.lines || 0)
+      let active
+      const nodes = lines.map(line => {
+        const selected = line.number === state.line
+        const row = element("div", selected ? "code-line active" : "code-line", "")
+        const counter = element("button", "gutter", String(line.number))
+        counter.type = "button"
+        counter.setAttribute("aria-label", "Select line " + line.number)
+        counter.tabIndex = selected ? 0 : -1
+        counter.addEventListener("click", () => open(file.id, line.number, [], true))
+        const body = element("span", "line-body", "")
+        body.dir = "auto"
+        paint(body, line.text, selected ? state.spans : [])
+        row.append(counter, body)
+        if (selected) active = row
+        return row
+      })
+      if (!nodes.length) nodes.push(element("p", "empty", file ? "This file is empty." : "This snapshot has no files."))
+      content.replaceChildren(...nodes)
+      if (active) {
+        scroll.scrollTop = Math.max(0, active.offsetTop - scroll.clientHeight / 3)
+        scroll.scrollLeft = 0
+        const mark = active.querySelector("mark")
+        if (mark && mark.offsetLeft > scroll.clientWidth - 60) scroll.scrollLeft = Math.max(0, mark.offsetLeft - 110)
+      }
+    }
+
+    function open(id, target, spans = [], keepPage = false) {
+      const file = index.files[id]
+      if (!file) return
+      const line = Math.max(1, Math.min(file.lines, Math.trunc(target) || 1))
+      const changed = file !== state.file
+      state.file = file
+      state.line = line
+      state.spans = spans
+      if (changed || !keepPage || line < state.start || line >= state.start + batch) {
+        state.start = Math.floor((line - 1) / batch) * batch + 1
+      }
+      document.body.dataset.panel = "source"
+      showPage()
+      if (changed || state.mode === "outline") library()
+    }
+
+    function browse() {
+      document.body.dataset.panel = "files"
+      filter.focus()
+    }
+
+    get("files-tab").addEventListener("click", () => switchList("files"))
+    get("outline-tab").addEventListener("click", () => switchList("outline"))
+    get("browse-files").addEventListener("click", browse)
+    get("wrapping").addEventListener("click", event => {
+      event.currentTarget.setAttribute("aria-pressed", String(scroll.classList.toggle("wrapped")))
+      showPage()
+    })
+    filter.addEventListener("input", () => { state.take = 80; list.scrollTop = 0; library() })
+    filter.addEventListener("keydown", event => {
+      if (event.key === "Enter") list.querySelector(".entry")?.click()
+    })
+    go.addEventListener("keydown", event => {
+      if (event.key === "Enter" && state.file) open(state.file.id, go.valueAsNumber)
+    })
+    get("previous").addEventListener("click", () => open(state.file.id, state.start - batch))
+    get("next").addEventListener("click", () => open(state.file.id, state.start + batch))
+    if (index.files.length) open(0, 1)
+    else { library(); showPage() }
+    return {open, browse, state}
+  }
+
+  return {mount, paint, element, number}
+})()

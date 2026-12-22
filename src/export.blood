@@ -1,0 +1,62 @@
+namespace lantern
+
+struct WebAssets {
+    style: str
+    body: str
+    scripts: Vec<str>
+}
+
+struct ExportOptions {
+    archive: str
+    output: str
+    title: str = "Local collection"
+}
+
+fn export_options(args: Vec<str>) -> ExportOptions fails { Problem } {
+    if args.len() < 3 { fail Problem { why: "expected export INDEX OUTPUT.html [--title TITLE]" } }
+    let opts = ExportOptions { archive: args[1], output: args[2] }
+    if !opts.output.to_lowercase().ends_with(".html") { fail Problem { why: "expected a new .html file" } }
+    if args.len() == 5 && args[3] == "--title" && args[4].trim().len > 0 { opts.title = args[4].clone() }
+    else if args.len() != 3 { fail Problem { why: "expected --title followed by a title" } }
+    opts
+}
+
+fn web_assets() -> WebAssets needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let style = read_source("web/style.css")?
+    let body = read_source("web/layout.html")?
+    let scripts: Vec<str> = []
+    for name in ["reader", "source", "client"] { scripts.push(read_source("web/$name.js")?) }
+    WebAssets { style, body, scripts }
+}
+
+fn reader_html(bundle: Bundle, assets: WebAssets) -> std.bytes.Bytes {
+    let html = std.bytes.Bytes.new()
+    html.push_str("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n")
+    html.push_str("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; ")
+    html.push_str("style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; ")
+    html.push_str("img-src data:; base-uri 'none'; form-action 'none'\">\n")
+    html.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+    html.push_str("<title>Lantern</title><style>")
+    html.push_str(assets.style)
+    html.push_str("</style></head><body>\n")
+    html.push_str(assets.body)
+    html.push_str("<script id=\"snapshot\" type=\"application/octet-stream\">")
+    html.push_str(bundle_base64(bundle))
+    html.push_str("</script>\n")
+    for script in assets.scripts {
+        html.push_str("<script>")
+        html.push_str(script)
+        html.push_str("</script>\n")
+    }
+    html.push_str("</body></html>\n")
+    html
+}
+
+fn export_html(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let opts = export_options(args)?
+    if std.sys.Fs.exists(opts.output)? { fail Problem { why: "output already exists: ${opts.output}" } }
+    let bundle = reader_bundle(archive_input(opts.archive)?, opts.title, "")?
+    let html = reader_html(bundle, web_assets()?)
+    create_output(opts.output, html)?
+    "exported files=${bundle.files} lines=${bundle.rows} tokens=${bundle.words} bytes=${html.len()}"
+}

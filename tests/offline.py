@@ -1,0 +1,52 @@
+from os import environ, geteuid
+from pathlib import Path
+from shutil import which
+import subprocess
+from tempfile import TemporaryDirectory
+
+from support import ROOT, lantern
+
+
+def browse(chromium, root, page, width):
+    profile = root / f"profile-{width}"
+    profile.mkdir()
+    variables = {**environ, "HOME": str(profile), "XDG_CACHE_HOME": str(profile / "cache"),
+                 "XDG_CONFIG_HOME": str(profile / "config")}
+    result = subprocess.run(
+        [chromium, "--headless", "--disable-gpu", "--disable-background-networking",
+         "--disable-extensions", "--disable-component-update", "--disable-sync", "--no-first-run",
+         "--no-default-browser-check", "--host-resolver-rules=MAP * ~NOTFOUND",
+         f"--user-data-dir={profile}", f"--window-size={width},780", "--dump-dom", page.as_uri()],
+        env=variables, cwd=ROOT, timeout=15, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr[-500:]
+    assert 'data-verified="yes"' in result.stdout, (result.stderr[-500:], result.stdout[-800:])
+
+
+def run(chromium, root):
+    tree = root / "collection"
+    tree.mkdir()
+    (tree / "manual.md").write_text("# Junction\n\n## Repairs\nA green lamp\n</script><img src=x>")
+    (tree / "route.txt").write_text("".join(f"rail lamp stop {i}\n" for i in range(1, 202)))
+    (tree / "doors.blood").write_text("pub fn lamp() { light() }\nfn door() { lamp() }\n")
+    disk = root / "library.lnt"
+    page = root / "read.html"
+    lantern("scan", disk, tree)
+    lantern("export", disk, page, "--title", "Morning run")
+    probe = (ROOT / "tests" / "offline.js").read_text()
+    page.write_text(page.read_text().replace("</body>", f"<script>{probe}</script></body>"))
+    disk.unlink()
+    for path in tree.iterdir():
+        path.unlink()
+    for width in (1200, 390):
+        browse(chromium, root, page, width)
+
+
+if __name__ == "__main__":
+    chromium = which("chromium")
+    if chromium and geteuid() != 0:
+        with TemporaryDirectory(dir=ROOT) as folder:
+            run(chromium, Path(folder))
+        print("Offline source selection, named sections, page navigation and small-screen layout passed in Chromium.")
+    else:
+        print("Skipping the optional browser run, which needs Chromium and an unprivileged user.")

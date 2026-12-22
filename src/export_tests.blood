@@ -1,0 +1,25 @@
+namespace lantern
+
+test "HTML export distinguishes unsafe or repeated flags and empty output paths" {
+    let opts = export_options(["export", "a.lnt", "file.html", "--title", "Junction"])?
+    assert opts.title == "Junction" && opts.archive == "a.lnt" && opts.output == "file.html"
+    for args in [["export", "a"], ["export", "a", ""], ["export", "a", "web.png"],
+        ["export", "a", "web.html", "--title"], ["export", "a", "web.html", "--title", ""],
+        ["export", "a", "web.html", "--title", "One", "--title", "Two"]] {
+        let rejected = try { let _ = export_options(args)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+}
+
+test "only base64 transports source text and titles into an inline offline reader" {
+    let archive = Archive {}
+    include_source(mut archive, encode_source("name </script>.txt", "Text </script> & <b>unsafe</b>")?)?
+    let bundle = reader_bundle(archive_bytes(archive)?, "Book </script>", "")?
+    let ui = WebAssets { body: "<main>Book</main>", style: "main {display:block}", scripts: ["open()"] }
+    let html = reader_html(bundle, ui)
+    let text = std.text.from_utf8_lossy(html.view_of())
+    assert text.starts_with("<!doctype html>")
+    assert text.contains("default-src 'none'") && text.contains("connect-src 'none'")
+    assert text.contains(bundle_base64(bundle)) && !text.contains("unsafe</b>") && !text.contains("Book </script>")
+    assert text.contains("<script>open()</script>")
+}

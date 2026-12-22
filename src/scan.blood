@@ -56,6 +56,6 @@ fn scan_tree(args: Vec<str>) -> str needs { std.sys.Stdio, std.sys.Fs } fails { 
     let output = archive_bytes(initial.next)?
     let summary = archive_summary(initial.next, output.len())
     if opts.dry { return "dry-run $summary" }
-    create_archive(opts.path, output)?
+    create_output(opts.path, output)?
     "scanned $summary"
 }
