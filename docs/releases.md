@@ -1,0 +1,11 @@
+# Release history
+
+| Version | Changes |
+| --- | --- |
+| [0.7.0](releases/v0.7.0.md) | Portable offline HTML search and source reader |
+| [0.6.0](releases/v0.6.0.md) | Facets, physical context, byte origins and merged highlights |
+| [0.5.0](releases/v0.5.0.md) | Prefix completion, ordered and unordered proximity |
+| [0.4.0](releases/v0.4.0.md) | Blood symbols, Markdown structure and release navigation |
+| [0.3.0](releases/v0.3.0.md) | Incremental changes, tree scans and synchronized snapshots |
+| [0.2.0](releases/v0.2.0.md) | Persistent archives and interactive search sessions |
+| [0.1.0](releases/v0.1.0.md) | Positional search, Boolean filters and integer BM25 ranking |

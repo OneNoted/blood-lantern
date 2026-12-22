@@ -1,6 +1,6 @@
 # Lantern
 
-Lantern is an offline full-text search engine written in Blood. Its positional index records original byte spans alongside normalized words. Start with a concordance to find every occurrence of a phrase in local UTF-8 files.
+Lantern is a local full-text search engine written in Blood. Search a source tree, trace an identifier through a module or find a change in a set of release notes. Save an index for repeated queries or export an interactive reader that runs offline in a browser.
 
 ## Build
 
@@ -12,6 +12,15 @@ mise install
 mise run test
 mise run run -- --help
 ```
+
+## Open a searchable book
+
+```sh
+mise run run -- scan book.lnt examples/yard
+mise run run -- export book.lnt book.html --title 'Bracken Yard' --query 'lamp OR "signal box"'
+```
+
+Open `book.html` locally. Pick a match to jump to the line, inspect its score and browse the original file. Press `/` to search again or `?` to see examples. The [offline reader](docs/browser.md) includes the complete source text and paths, plus a JavaScript query engine. The file works without a server.
 
 ## Search the platform manual
 
@@ -92,6 +101,6 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 ## Verification
 
-Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations.
+Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations. Optional [browser checks](docs/browser.md#recheck-an-export) use Node.js and Chromium when available.
 
-Read the [0.6.0 release notes](docs/releases/v0.6.0.md), [0.5.0 release notes](docs/releases/v0.5.0.md), [0.4.0 release notes](docs/releases/v0.4.0.md), [0.3.0 release notes](docs/releases/v0.3.0.md), [0.2.0 release notes](docs/releases/v0.2.0.md) and [0.1.0 release notes](docs/releases/v0.1.0.md).
+Read the [0.7.0 release notes](docs/releases/v0.7.0.md) or browse [all releases](docs/releases.md).
