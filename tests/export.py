@@ -114,6 +114,11 @@ def export(root):
     duplicate = root / "copy.html"
     lantern("export", disk, duplicate, "--title", title)
     assert first == duplicate.read_bytes()
+    preset = root / "preset.html"
+    invoke("export", disk, preset, "--query", "NEAR/3", expected=2)
+    assert not preset.exists()
+    lantern("export", disk, preset, "--title", title, "--query", "ref:lamp")
+    inspect(preset, disk.read_bytes(), title, "ref:lamp")
     disk.write_bytes(disk.read_bytes()[:-1])
     invalid = root / "failed.html"
     invoke("export", disk, invalid, expected=2)

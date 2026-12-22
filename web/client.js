@@ -9,17 +9,7 @@ try {
   document.getElementById("book-count").textContent =
     LanternSource.number(index.files.length) + " files  ·  " + LanternSource.number(index.tokens) + " words"
   const source = LanternSource.mount(index)
-  document.addEventListener("keydown", event => {
-    if (event.altKey || event.metaKey || event.ctrlKey || event.target.matches("input, textarea")) return
-    if (event.key === "/") {
-      event.preventDefault()
-      source.browse()
-    }
-    if (event.key === "g") {
-      document.getElementById("go-line").focus()
-      document.getElementById("go-line").select()
-    }
-  })
+  LanternResults.mount(index, source)
 } catch (error) {
   const failure = document.getElementById("failure")
   failure.textContent = error.message

@@ -84,18 +84,25 @@ const LanternSource = (() => {
       get("library-count").textContent = number(total) + (files ? " files" : " entries")
     }
 
-    function switchList(mode) {
+    function switchList(mode, focus = true) {
       state.mode = mode
+      const matches = mode === "matches"
+      get("matches").hidden = !matches
+      get("library-pane").hidden = matches
+      get("workspace").classList.toggle("searching", matches)
+      get("matches-tab").setAttribute("aria-pressed", String(matches))
+      get("browse-files").textContent = matches ? "Results" : "Files"
       state.take = 80
       const files = mode === "files"
       get("files-tab").setAttribute("aria-pressed", String(files))
-      get("outline-tab").setAttribute("aria-pressed", String(!files))
+      get("outline-tab").setAttribute("aria-pressed", String(mode === "outline"))
+      if (matches) return
       filter.value = ""
       filter.placeholder = files ? "Filter files" : "Find a name or heading"
       filter.setAttribute("aria-label", filter.placeholder)
       list.scrollTop = 0
       library()
-      filter.focus()
+      if (focus) filter.focus()
     }
 
     function showPage() {
@@ -110,7 +117,6 @@ const LanternSource = (() => {
       go.max = String(file?.lines || 1)
       go.value = file?.lines ? String(state.line) : ""
       get("line-total").textContent = "of " + number(file?.lines || 0)
-      let active
       const nodes = lines.map(line => {
         const selected = line.number === state.line
         const row = element("div", selected ? "code-line active" : "code-line", "")
@@ -123,17 +129,20 @@ const LanternSource = (() => {
         body.dir = "auto"
         paint(body, line.text, selected ? state.spans : [])
         row.append(counter, body)
-        if (selected) active = row
         return row
       })
       if (!nodes.length) nodes.push(element("p", "empty", file ? "This file is empty." : "This snapshot has no files."))
       content.replaceChildren(...nodes)
-      if (active) {
-        scroll.scrollTop = Math.max(0, active.offsetTop - scroll.clientHeight / 3)
-        scroll.scrollLeft = 0
-        const mark = active.querySelector("mark")
-        if (mark && mark.offsetLeft > scroll.clientWidth - 60) scroll.scrollLeft = Math.max(0, mark.offsetLeft - 110)
-      }
+      reveal()
+    }
+
+    function reveal() {
+      const active = scroll.querySelector(".active")
+      if (!active || !scroll.clientHeight) return
+      const mark = active.querySelector("mark")
+      const target = mark || active
+      scroll.scrollTop = Math.max(0, target.offsetTop - scroll.clientHeight / 3)
+      scroll.scrollLeft = mark && mark.offsetLeft > scroll.clientWidth - 60 ? Math.max(0, mark.offsetLeft - 110) : 0
     }
 
     function open(id, target, spans = [], keepPage = false) {
@@ -148,13 +157,15 @@ const LanternSource = (() => {
         state.start = Math.floor((line - 1) / batch) * batch + 1
       }
       document.body.dataset.panel = "source"
+      get("evidence").hidden = true
       showPage()
-      if (changed || state.mode === "outline") library()
+      if (state.mode !== "matches" && (changed || state.mode === "outline")) library()
     }
 
     function browse() {
       document.body.dataset.panel = "files"
-      filter.focus()
+      if (state.mode === "matches") get("matches-tab").focus()
+      else filter.focus()
     }
 
     get("files-tab").addEventListener("click", () => switchList("files"))
@@ -175,7 +186,8 @@ const LanternSource = (() => {
     get("next").addEventListener("click", () => open(state.file.id, state.start + batch))
     if (index.files.length) open(0, 1)
     else { library(); showPage() }
-    return {open, browse, state}
+    get("evidence").addEventListener("toggle", reveal)
+    return {open, browse, state, switchList, reveal}
   }
 
   return {mount, paint, element, number}

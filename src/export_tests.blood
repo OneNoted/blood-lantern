@@ -3,9 +3,13 @@ namespace lantern
 test "HTML export distinguishes unsafe or repeated flags and empty output paths" {
     let opts = export_options(["export", "a.lnt", "file.html", "--title", "Junction"])?
     assert opts.title == "Junction" && opts.archive == "a.lnt" && opts.output == "file.html"
+    let query = export_options(["export", "a.lnt", "file.html", "--query", "lamp", "--title", "Yard"])?
+    assert query.initial == "lamp" && query.title == "Yard"
     for args in [["export", "a"], ["export", "a", ""], ["export", "a", "web.png"],
         ["export", "a", "web.html", "--title"], ["export", "a", "web.html", "--title", ""],
-        ["export", "a", "web.html", "--title", "One", "--title", "Two"]] {
+        ["export", "a", "web.html", "--title", "One", "--title", "Two"],
+        ["export", "a", "web.html", "--query", "lamp", "--query", "rail"],
+        ["export", "a", "web.html", "--query", "a\nb"], ["export", "a", "web.html", "--query", " "]] {
         let rejected = try { let _ = export_options(args)?; false } catch { Problem { .. } => true }
         assert rejected
     }

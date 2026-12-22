@@ -8,19 +8,60 @@
     <span class="divider"></span>
     <span id="book-title">Local collection</span>
   </div>
+  <form id="find" role="search">
+    <div class="query-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="21" height="21" aria-hidden="true">
+        <circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/>
+      </svg>
+      <input id="query" type="search" aria-label="Search all sources" placeholder="Search words, phrases or symbols" autocomplete="off" spellcheck="false" aria-describedby="query-error">
+      <kbd>/</kbd>
+      <button id="submit-query" type="submit">Search</button>
+    </div>
+    <button id="help-open" type="button" aria-label="Search syntax and shortcuts" title="Search syntax and shortcuts">?</button>
+  </form>
   <div class="book-info">
     <span id="book-count"></span>
     <span class="offline">Offline</span>
   </div>
 </header>
+<p id="query-error" role="alert" hidden></p>
 <p id="failure" role="alert" hidden></p>
 <noscript>Turn on JavaScript to read this offline collection.</noscript>
 <main id="workspace">
   <nav class="library" aria-label="Collection">
     <div class="tabs">
+      <button id="matches-tab" type="button" aria-pressed="false" hidden>Matches <span id="match-count"></span></button>
       <button id="files-tab" type="button" aria-pressed="true">Files</button>
       <button id="outline-tab" type="button" aria-pressed="false">Outline</button>
     </div>
+    <section id="matches" aria-label="Search matches" hidden>
+      <div class="match-filter">
+        <select id="group-by" aria-label="Group results by">
+          <option value="path">File</option>
+          <option value="dir">Folder</option>
+          <option value="ext">Extension</option>
+          <option value="kind">Kind</option>
+          <option value="scope">Scope</option>
+          <option value="access">Access</option>
+          <option value="version">Version</option>
+        </select>
+        <select id="group" aria-label="Filter matching group"></select>
+      </div>
+      <div class="result-meta">
+        <span id="result-count" aria-live="polite"></span>
+        <select id="order" aria-label="Result order">
+          <option value="score">Best match</option>
+          <option value="location">Source order</option>
+        </select>
+      </div>
+      <div class="items" id="match-list"></div>
+      <div class="paging result-pages">
+        <button id="older" type="button" class="small" aria-label="Previous results">←</button>
+        <span id="page-counter"></span>
+        <button id="newer" type="button" class="small" aria-label="Next results">→</button>
+      </div>
+    </section>
+    <section id="library-pane" aria-label="Sources and outline">
     <label class="filter-box">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17" aria-hidden="true">
         <circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/>
@@ -29,6 +70,7 @@
     </label>
     <div id="library-list" class="items"></div>
     <div id="library-count" class="summary" aria-live="polite"></div>
+    </section>
   </nav>
   <article class="source" aria-label="Source viewer">
     <div class="source-header">
@@ -41,6 +83,10 @@
         <button id="wrapping" type="button" class="small" aria-pressed="true" title="Wrap long lines">Wrap</button>
       </div>
     </div>
+    <details id="evidence" hidden>
+      <summary><span id="match-location"></span><span id="points"></span></summary>
+      <div id="explanation"></div>
+    </details>
     <div id="source-scroll" class="wrapped" tabindex="0" role="region" aria-label="Source text">
       <div id="source-lines"></div>
     </div>
@@ -51,3 +97,25 @@
     </footer>
   </article>
 </main>
+<dialog id="guide" aria-labelledby="guide-title">
+  <header>
+    <h2 id="guide-title">Search this collection</h2>
+    <button type="button" id="help-close" class="small" aria-label="Close guide">Close</button>
+  </header>
+  <p>Each line is searchable on its own. Pick a query to try it on these files.</p>
+  <div id="sample-queries"></div>
+  <dl>
+    <dt><code>"signal box"</code></dt><dd>Consecutive words</dd>
+    <dt><code>red OR green</code></dt><dd>Either word</dd>
+    <dt><code>lamp NOT red</code></dt><dd>Exclude lines containing red</dd>
+    <dt><code>rail*</code></dt><dd>Word prefix with at least two characters</dd>
+    <dt><code>lamp NEAR/3 blue</code></dt><dd>Up to three words between them in either order. Use BEFORE/3 for ordered pairs.</dd>
+    <dt><code>ext:md line:2..9</code></dt><dd>Filter by file extension and physical line</dd>
+    <dt><code>def:train OR ref:train</code></dt><dd>Exact Blood declarations or references</dd>
+    <dt><code>version:1.2.0</code></dt><dd>Markdown release, including child sections</dd>
+    <dt><code>section:fixed</code></dt><dd>Heading or descendant in that section</dd>
+    <dt><code>*</code></dt><dd>All lines containing words</dd>
+  </dl>
+  <p class="shortcuts"><kbd>/</kbd> search <kbd>J</kbd> next <kbd>K</kbd> previous <kbd>G</kbd> go to line <kbd>?</kbd> guide</p>
+  <p class="muted">Search stays in this page. The exported file includes complete source text and paths.</p>
+</dialog>

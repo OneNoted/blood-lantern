@@ -32,7 +32,7 @@ def run(chromium, root):
     disk = root / "library.lnt"
     page = root / "read.html"
     lantern("scan", disk, tree)
-    lantern("export", disk, page, "--title", "Morning run")
+    lantern("export", disk, page, "--title", "Morning run", "--query", "def:lamp")
     probe = (ROOT / "tests" / "offline.js").read_text()
     page.write_text(page.read_text().replace("</body>", f"<script>{probe}</script></body>"))
     disk.unlink()
@@ -47,6 +47,6 @@ if __name__ == "__main__":
     if chromium and geteuid() != 0:
         with TemporaryDirectory(dir=ROOT) as folder:
             run(chromium, Path(folder))
-        print("Offline source selection, named sections, page navigation and small-screen layout passed in Chromium.")
+        print("Chromium exercised offline queries, score details, facets, keyboard selection and desktop and phone layouts.")
     else:
         print("Skipping the optional browser run, which needs Chromium and an unprivileged user.")

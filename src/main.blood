@@ -8,7 +8,7 @@ const HELP: str = """
     lantern sources INDEX [--json]
     lantern show INDEX LABEL
     lantern verify INDEX
-    lantern export INDEX OUTPUT.html [--title TITLE]
+    lantern export INDEX OUTPUT.html [--title TITLE] [--query QUERY]
     lantern outline [--json] [--index INDEX] [FILE...]
     lantern search [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] QUERY [FILE...]
     lantern session [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] [FILE...]
