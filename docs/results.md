@@ -17,6 +17,7 @@ The same words occur in the log, handbook and release notes. The first command a
 | Field | Grouping rule |
 | --- | --- |
 | `path` | Complete stored label |
+| `project` | First directory of the stored label, or `.` for a root file |
 | `dir` | Parent directory of that label, or `.` for a bare name |
 | `ext` | Lowercased suffix after the last dot in the final component |
 | `scope` | Qualified name of the innermost declaration or Markdown section |
@@ -27,6 +28,8 @@ The same words occur in the log, handbook and release notes. The first command a
 Markdown release titles go into the release group. The query `kind:heading` still selects both types of title. Prose means non-fenced body lines under a heading. Fenced code can also appear before the first heading. A bare text file has no structural fields.
 
 Groups sort by decreasing matching line count, then decreasing number of distinct files, then ascending UTF-8 bytes of the key. Each group includes the first matching location in source order. The default limit is ten groups and the maximum is 100. As with `count`, a valid empty result exits successfully. JSON provides `field`, `total`, `missing`, `distinct` and an array named `values`. An entry has `value`, `lines`, `files`, `path` and `line`.
+
+With `--collection` the CLI combines groups from every pack before applying the output limit. A frequent group can make the final list even if it ranks second in every individual pack. The accumulator holds at most 65,536 distinct nonempty keys. Narrow the query when a large set of scope names would exceed that limit.
 
 ## Inspect the surrounding text
 

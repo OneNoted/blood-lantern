@@ -32,6 +32,30 @@ Count reads each pack once. A ranked search first counts matches and document fr
 
 The CLI holds one pack, query state, bounded prefix sets, a directory and the current winners. Query time includes decoding the stored text and posting lists. A broad search can read most data twice. The output and exit statuses follow ordinary search. `--collection` excludes `--index` and loose file arguments.
 
+## Choose projects
+
+```sh
+mise run run -- facets --collection archive.lnc --json project 'lamp OR box'
+mise run run -- search --collection archive.lnc 'project:logs door'
+mise run run -- sources --collection archive.lnc --project logs
+mise run run -- show --collection archive.lnc logs/saturday.txt > saturday.txt
+```
+
+The project name is the first component before a slash. A label with no slash belongs to `.`. Absolute labels belong to `/`. The rule uses the stored path literally. For example, `east/docs/README.md` belongs to `east` and its folder is `east/docs`. Matching is exact and case sensitive. Quote a name containing spaces or an operator. For groups organized by release, declaration or folder, see the [facet reference](results.md). Counts include all matching packs.
+
+`sources` lists each label and its source bytes, searchable lines, tokens and encoded segment length. A single index accepts the same `--project` filter. An empty selection gives an empty list. Listings are buffered up to 16 MiB so errors can be reported before printing partial records. `show` writes the original bytes of one exact label. It stops once the sorted pack order resolves the lookup. Neither command follows a stored path on disk.
+
+```sh
+mise run run -- subset archive.lnc notes.lnc --project releases --project . --ext md --dry-run
+mise run run -- subset archive.lnc notes.lnc --project releases --project . --ext md
+mise run run -- sources --collection notes.lnc --json
+mise run run -- export --collection notes.lnc notes.html --title 'Handbook and releases'
+```
+
+`subset INPUT OUTPUT` creates a new collection using the stored file segments. Supply at least one selector. Repeat `--project` up to 128 times to include several top-level directories. `--ext` accepts a single comma-separated list. Combining these selectors keeps only the requested file types inside the selected projects. The command fails if the result is empty or any named project contributes no file. It checks every input pack and validates selected postings, then applies the ordinary packing targets to the remaining sources. You may adjust `--pack-files` for the new layout.
+
+**A subset retains complete files.** It does not redact individual lines, remove comments or rewrite labels. Check `sources` on the smaller collection and review its contents before sharing. A search filter or export preset alone leaves all the original sources in the output.
+
 ## Export a reader
 
 ```sh

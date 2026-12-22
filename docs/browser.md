@@ -20,7 +20,7 @@ mise run run -- collect archive.lnc examples/yard --pack-files 1
 mise run run -- export --collection archive.lnc library.html --title 'Bracken Yard' --query 'section:fixed'
 ```
 
-Open `library.html`, press `/` and try `lamp OR "signal box"`. Results span the three packs. Change **File** to **Folder** or **Version** to group across the collection. Open the outline to follow a declaration or heading into the appropriate file. All keyboard controls work across pack boundaries.
+Open `library.html`, press `/` and try `lamp OR "signal box"`. Results span the three packs. Change **File** to **Project**, **Folder** or **Version** to group across the collection. For a smaller book, [select specific projects](collections.md#choose-projects) before export. Open the outline to follow a declaration or heading into the appropriate file. All keyboard controls work across pack boundaries.
 
 The Blood exporter reads and verifies one pack at a time. It streams the complete page into a new destination. A failed export removes its incomplete output during normal error handling. An interrupted process can leave a partial file. Use a fresh path for a retry.
 

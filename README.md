@@ -33,6 +33,17 @@ mise run run -- export --collection books.lnc books.html --title 'Railway librar
 
 A [collection](docs/collections.md) combines multiple indexes in one file. Each source stays in a single pack. Search uses the same ranking across the whole tree and opens one pack at a time. Omit `--pack-files 1` for normal use. Open `books.html` for repeated searches across the whole collection. Run `mise run bench` for a disposable 2,000-file check or `mise run bench-reader` to exercise the exported book with Node.js.
 
+## Choose projects to include
+
+```sh
+mise run run -- facets --collection books.lnc project 'lamp OR door'
+mise run run -- search --collection books.lnc 'project:releases lamp'
+mise run run -- subset books.lnc manuals.lnc --project . --project releases --ext md
+mise run run -- sources --collection manuals.lnc --json
+```
+
+A [project](docs/collections.md#choose-projects) is the first directory of a stored path. The root handbook belongs to `.`. The smaller book keeps the handbook and release notes and leaves the Saturday log behind.
+
 ## Search the platform manual
 
 ```sh
@@ -114,4 +125,4 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations. Optional [browser checks](docs/browser.md#recheck-an-export) use Node.js and Chromium when available.
 
-Read the [0.9.0 release notes](docs/releases/v0.9.0.md) or browse [all releases](docs/releases.md).
+Read the [0.10.0 release notes](docs/releases/v0.10.0.md) or browse [all releases](docs/releases.md).

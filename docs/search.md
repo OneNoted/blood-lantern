@@ -23,7 +23,9 @@ Each nonempty tokenized line is a separate document. A result always refers to t
 | `NOT x` | All searchable lines except x |
 | `(x OR y) z` | Evaluate the group first |
 | `*` | All searchable lines |
-| `path:"east hall/"` | Case-sensitive substring of the file argument |
+| `path:"east hall/"` | Case-sensitive substring of the stored label |
+| `project:"east hall"` | Exact case-sensitive first directory of the stored label |
+| `project:.` | Files in the root of a scanned tree |
 | `ext:md` | Filename ends with `.md`, ignoring case |
 | `line:2..5` | Original line number between 2 and 5 inclusive |
 | `line:3` | Original line 3 in each file |
