@@ -326,7 +326,7 @@ const LanternSearch = ((language, reader) => {
       if (line.fenced) result.fenced = true
       return result
     }
-    function inspect(id, number) {
+    function inspect(id, number, highlight = false) {
       const file = index.files[id]
       if (!file) throw new RangeError("Unknown source.")
       if (!Number.isInteger(number) || number < 1 || number > file.lines) throw new RangeError("No such physical line.")
@@ -356,7 +356,9 @@ const LanternSearch = ((language, reader) => {
         return fact
       })
       trace.steps = decisionSteps(query.root, trace.clauses)
-      const {spans, ...detail} = explain(rank(row, mask ?? 0))
+      const hit = rank(row, mask ?? 0)
+      const {spans, ...detail} = explain(hit)
+      if (highlight) trace.marks = ranges(index, query.clauses, hit)
       trace.source = detail
       return trace
     }

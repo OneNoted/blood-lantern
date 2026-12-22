@@ -48,8 +48,9 @@ select {
 .hit-scope { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .result-pages .small { min-width: 38px; font-size: 17px; padding-block: 2px }
 .source-header { padding-block: 14px }
-#evidence { flex: none; background: #edf5f0; border-bottom: 1px solid var(--rule); max-height: 36%; overflow: auto }
+#evidence { flex: none; background: #edf5f0; border-bottom: 1px solid var(--rule); max-height: 42%; overflow: auto; overscroll-behavior: contain }
 #evidence summary {
+  position: sticky; top: 0; background: #edf5f0;
   display: flex; align-items: center; gap: 10px; padding: 11px 26px; font-size: 13px; list-style: none;
   color: #254c43; cursor: pointer;
 }
@@ -64,6 +65,13 @@ select {
 .constraint { font: 13px/1.5 var(--mono); overflow-wrap: anywhere }
 .amount { font: 600 13px var(--mono); color: var(--accent) }
 .factors { font-size: 12px; color: #42615b; grid-column: 1 / -1 }
+.logic { margin-top: 8px; border-top: 1px solid #cadad1; padding-top: 9px }
+.logic-title { display: block; font-size: 13px; margin-bottom: 6px }
+.logic-step { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) 4em; gap: 2px 6px; align-items: baseline; padding-block: 4px }
+.step-id, .step-note { font-size: 12px; color: #42615b }
+.step-note { grid-column: 2 / -1 }
+.outcome { font-size: 12px; font-weight: 650; color: var(--accent); text-align: right }
+.logic-step[data-value=false] .outcome { color: #903e17 }
 .empty h3 { margin: 0 0 6px; color: var(--ink) }
 .empty button { margin-top: 12px }
 #guide {

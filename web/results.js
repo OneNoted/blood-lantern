@@ -42,13 +42,34 @@ const LanternResults = (() => {
       LanternQuery.compare(a.key, b.key))
   }
 
-  function evidence(result, detail) {
+  function logic(trace) {
+    const steps = element("div", "logic", "")
+    steps.append(element("strong", "logic-title", "Query decisions"))
+    trace.steps.forEach((step, i) => {
+      const row = element("div", "logic-step", "")
+      row.dataset.value = String(step.value)
+      const label = step.op === "leaf" ? trace.clauses[step.clause].name
+        : step.op === "NOT" ? "NOT #" + step.left : "#" + step.left + " " + step.op + " #" + step.right
+      row.append(element("code", "step-id", "#" + i), element("code", "constraint", label),
+                 element("span", "outcome", step.value ? "True" : "False"))
+      const clause = trace.clauses[step.clause]
+      if (clause && clause.tf && !clause.points) {
+        row.append(element("span", "step-note", number(clause.tf) + " on this line · No points for this branch"))
+      }
+      steps.append(row)
+    })
+    return steps
+  }
+
+  function evidence(trace) {
+    const detail = trace.source
     const proof = get("explanation")
     const label = detail.scope?.qualified
     const location = "Line " + number(detail.line) + (label ? "  ·  " + label : "")
     get("match-location").textContent = location
-    get("points").textContent = "Score " + number(detail.score)
-    const nodes = [element("code", "plan", result.query.plan)]
+    get("points").textContent = trace.status === "matched" ? "Score " + number(detail.score)
+      : trace.status === "excluded" ? "Excluded" : "Unindexed"
+    const nodes = [element("code", "plan", trace.plan)]
     for (const item of detail.proof) {
       const entry = element("div", "contribution", "")
       const facts = number(item.tf) + " on this line  ·  " + number(item.df) + " matching lines  ·  " +
@@ -57,9 +78,18 @@ const LanternResults = (() => {
                    element("strong", "amount", "+" + number(item.points)), element("span", "factors", facts))
       nodes.push(entry)
     }
-    if (!detail.proof.length) nodes.push(element("p", "muted", "Only filters matched this line."))
+    if (trace.status === "unindexed") {
+      nodes.push(element("p", "muted", "This line has no searchable words."))
+    } else {
+      if (!detail.proof.length && trace.status === "matched") {
+        nodes.push(element("p", "muted", "The query accepted this line without scoring any words."))
+      }
+      nodes.push(logic(trace))
+    }
     proof.replaceChildren(...nodes)
-    get("evidence").hidden = false
+    const panel = get("evidence")
+    panel.hidden = false
+    panel.scrollTop = 0
   }
 
   function card(detail, selected, action) {
@@ -116,6 +146,22 @@ const LanternResults = (() => {
     const guide = get("guide")
     let result, chosen = -1, start = 0, subset = [], buckets = []
 
+    source.onInspect((file, line, expand) => {
+      if (!result) return []
+      const trace = result.inspect(file.id, line, true)
+      evidence(trace)
+      if (expand) get("evidence").open = true
+      for (const [pos, item] of [...list.children].entries()) {
+        const match = subset[start + pos]
+        if (!match) continue
+        const indexed = index.rows[match.row]
+        const current = indexed.file === file.id && indexed.number === line
+        if (current) chosen = start + pos
+        item.setAttribute("aria-current", String(current))
+      }
+      return trace.marks ?? []
+    })
+
     function select(i, focus = false) {
       if (i < 0 || i >= subset.length) return
       chosen = i
@@ -127,7 +173,7 @@ const LanternResults = (() => {
       const hit = subset[chosen]
       const line = index.rows[hit.row]
       source.open(line.file, line.number, result.marks(hit))
-      evidence(result, result.explain(hit))
+      evidence(result.inspect(line.file, line.number))
       source.reveal()
       for (const [pos, item] of [...list.children].entries()) {
         item.setAttribute("aria-current", String(pos + start === chosen))
@@ -166,7 +212,7 @@ const LanternResults = (() => {
       chosen = -1
       renderPage()
       if (subset.length) select(start)
-      else if (source.state.file) source.open(source.state.file.id, source.state.line)
+      else if (source.state.file) source.open(source.state.file.id, source.state.line, [])
       document.body.dataset.panel = "files"
     }
 

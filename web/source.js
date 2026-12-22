@@ -35,6 +35,7 @@ const LanternSource = (() => {
     const scroll = get("source-scroll")
     const go = get("go-line")
     const batch = 96
+    let inspect
     const state = {file: null, line: 1, start: 1, mode: "files", take: 80, spans: []}
 
     function entry(label, detail, selected, action) {
@@ -124,7 +125,15 @@ const LanternSource = (() => {
         counter.type = "button"
         counter.setAttribute("aria-label", "Select line " + line.number)
         counter.tabIndex = selected ? 0 : -1
-        counter.addEventListener("click", () => open(file.id, line.number, [], true))
+        counter.title = "Select this line and inspect the active query"
+        counter.addEventListener("click", () => open(file.id, line.number, null, true))
+        counter.addEventListener("keydown", event => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
+          event.preventDefault()
+          const target = line.number + (event.key === "ArrowUp" ? -1 : 1)
+          open(file.id, target, null, true)
+          scroll.querySelector(".active .gutter")?.focus({preventScroll: true})
+        })
         const body = element("span", "line-body", "")
         body.dir = "auto"
         paint(body, line.text, selected ? state.spans : [])
@@ -145,19 +154,19 @@ const LanternSource = (() => {
       scroll.scrollLeft = mark && mark.offsetLeft > scroll.clientWidth - 60 ? Math.max(0, mark.offsetLeft - 110) : 0
     }
 
-    function open(id, target, spans = [], keepPage = false) {
+    function open(id, target, spans = null, keepPage = false) {
       const file = index.files[id]
       if (!file) return
       const line = Math.max(1, Math.min(file.lines, Math.trunc(target) || 1))
       const changed = file !== state.file
       state.file = file
       state.line = line
-      state.spans = spans
       if (changed || !keepPage || line < state.start || line >= state.start + batch) {
         state.start = Math.floor((line - 1) / batch) * batch + 1
       }
       document.body.dataset.panel = "source"
       get("evidence").hidden = true
+      state.spans = spans ?? (file.lines && inspect ? inspect(file, line, keepPage) : [])
       showPage()
       if (state.mode !== "matches" && (changed || state.mode === "outline")) library()
     }
@@ -180,14 +189,14 @@ const LanternSource = (() => {
       if (event.key === "Enter") list.querySelector(".entry")?.click()
     })
     go.addEventListener("keydown", event => {
-      if (event.key === "Enter" && state.file) open(state.file.id, go.valueAsNumber)
+      if (event.key === "Enter" && state.file) open(state.file.id, go.valueAsNumber, null, true)
     })
     get("previous").addEventListener("click", () => open(state.file.id, state.start - batch))
     get("next").addEventListener("click", () => open(state.file.id, state.start + batch))
     if (index.files.length) open(0, 1)
     else { library(); showPage() }
     get("evidence").addEventListener("toggle", reveal)
-    return {open, browse, state, switchList, reveal}
+    return {open, browse, state, switchList, reveal, onInspect(handler) { inspect = handler }}
   }
 
   return {mount, paint, element, number}
