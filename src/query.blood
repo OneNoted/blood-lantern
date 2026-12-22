@@ -38,7 +38,8 @@ fn intern(mut p: Parser, clause: Clause) -> u64 fails { Problem } {
     let total = p.query.clauses.len()
     for i in 0..total {
         let prior = p.query.clauses[i]
-        if prior.field == clause.field && prior.value == clause.value { return i }
+        if prior.field == clause.field && prior.value == clause.value &&
+            prior.right == clause.right && prior.distance == clause.distance { return i }
     }
     if total >= 32 { fail syntax(clause.at, "query exceeds 32 distinct clauses") }
     p.query.clauses.push(clause)
@@ -57,6 +58,14 @@ fn atom(mut p: Parser, depth: u64) -> u64 fails { Problem } {
         if !accept(mut p, ")") { fail syntax(here(p).at, "expected ')'") }
         return child
     }
+    let first = operand(mut p)?
+    let value = if here(p).kind == "distance" { proximity(mut p, first)? } else { first }
+    let clause = intern(mut p, value)?
+    emit(mut p, Op { name: "leaf", clause })?
+}
+
+fn operand(mut p: Parser) -> Clause fails { Problem } {
+    let token = here(p)
     let field = "text"
     if token.kind == "word" && p.stream[p.pos + 1].kind == ":" {
         field = token.text
@@ -68,8 +77,7 @@ fn atom(mut p: Parser, depth: u64) -> u64 fails { Problem } {
     let arg = here(p)
     if arg.kind != "word" && arg.kind != "quote" { fail syntax(arg.at, "expected a word, phrase or group") }
     p.pos += 1
-    let clause = intern(mut p, make_clause(field, arg)?)?
-    emit(mut p, Op { name: "leaf", clause })?
+    make_clause(field, arg)?
 }
 
 fn conjunction(mut p: Parser, depth: u64) -> u64 fails { Problem } {

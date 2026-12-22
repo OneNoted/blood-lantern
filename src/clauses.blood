@@ -6,6 +6,9 @@ pub struct Clause {
     at: u64
     lo: u64 = 0
     hi: u64 = 0
+    right: str = ""
+    right_at: u64 = 0
+    distance: u64 = 0
 }
 
 fn line_number(text: str, at: u64) -> u64 fails { Problem } {
@@ -76,6 +79,10 @@ fn make_clause(field: str, arg: Lexeme) -> Clause fails { Problem } {
 }
 
 fn describe(clause: Clause) -> str {
+    if spacing(clause.field) {
+        let op = if clause.field == "near" { "NEAR" } else { "BEFORE" }
+        return "(${quote(clause.value)} $op/${clause.distance} ${quote(clause.right)})"
+    }
     if clause.field == "all" { return "*" }
     if clause.field == "line" { return "line=${clause.value}" }
     let value = clause.value.replace("\\", "\\\\").replace("\"", "\\\"")

@@ -1,0 +1,61 @@
+namespace lantern
+
+fn sidings() -> Index fails { Problem } {
+    let index = Index {}
+    add_file(mut index, "track", "lamp box\nbox lamp\nlamp next to box\nlamp red box\n")?
+    add_file(mut index, "door", "signal box near exit\nexit by signal box\nexit\nbox\n")?
+    index
+}
+
+test "ordered gaps count only intervening tokens on one line" {
+    let index = sidings()?
+    assert row_numbers(index, "lamp BEFORE/0 box")? == "0"
+    assert row_numbers(index, "lamp BEFORE/1 box")? == "0,3"
+    assert row_numbers(index, "lamp NEAR/1 box")? == "0,1,3"
+    assert row_numbers(index, "box NEAR/2 lamp")? == "0,1,2,3"
+    assert row_numbers(index, "box BEFORE/2 lamp")? == "1"
+    assert row_numbers(index, "box BEFORE/64 exit")? == "4"
+    assert row_numbers(index, "NOT box NEAR/64 exit")? == "0,1,2,3,6,7"
+    assert row_numbers(index, "line:2 (box NEAR/0 lamp OR exit)")? == "1,5"
+}
+
+test "phrases and prefixes use complete, nonoverlapping spans" {
+    let index = sidings()?
+    assert row_numbers(index, "\"signal box\" BEFORE/0 exit")? == ""
+    assert row_numbers(index, "\"signal box\" BEFORE/1 ex*")? == "4"
+    assert row_numbers(index, "ex* NEAR/1 \"signal box\"")? == "4,5"
+    assert row_numbers(index, "box NEAR/3 \"signal box\"")? == ""
+    let q = parse_query("exit NEAR/1 signal-box OR \"Signal Box\" NEAR/01 exit")?
+    assert q.clauses.len() == 1
+    let matches = search(index, q, 10)?
+    assert matches.total == 2
+    for hit in matches.hits {
+        let line = index.lines[hit.row]
+        assert hit.start == 0 && hit.stop == line.text.len
+        assert hit.proof.len() == 1 && hit.proof[0].boost == 5
+    }
+    assert result_json(index, q, matches, true).contains("\"right\":\"signal box\",\"distance\":1")
+}
+
+test "one shortest window per starting token bounds repeated and symmetric matches" {
+    let index = Index {}
+    add_file(mut index, "a", "a a a a\na b b a b\na b a b\n")?
+    let first = result(index, "a NEAR/4 a")?.groups[0][0]
+    assert token_id(first) == 3 && byte_start(first) == 0 && byte_end(first) == 3
+    let groups = result(index, "a NEAR/2 b")?.groups[0]
+    assert groups.len() == 2 && token_id(groups[0]) == 4 && token_id(groups[1]) == 3
+    assert row_numbers(index, "a-a BEFORE/0 a-a")? == "0"
+    assert row_numbers(index, "a-b NEAR/0 b-a")? == "1"
+    assert row_numbers(index, "a NEAR/0 a-b")? == "2"
+}
+
+test "spacing operators report malformed operands, ranges and chaining" {
+    for s in ["a NEAR b", "a BEFORE/-2 b", "a NEAR/65 b", "a BEFORE/ b", "a NEAR/1x b",
+              "a BEFORE/0", "a NEAR/2 (b OR c)", "a NEAR/2 NOT b", "a BEFORE/2 def:x",
+              "line:2 BEFORE/2 b", "* NEAR/2 a", "a NEAR/2 b NEAR/3 c", "NEAR/2 a"] {
+        assert query_error(s) != ""
+    }
+    assert query_error("雪 NEAR/Z b").starts_with("query byte 10:")
+    assert parse_query("\"NEAR\" before")?.clauses.len() == 2
+    assert parse_query("a BEFORE/1 b OR a BEFORE/2 b OR b BEFORE/1 a")?.clauses.len() == 3
+}

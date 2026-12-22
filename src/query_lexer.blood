@@ -49,7 +49,9 @@ fn lex_query(source: str) -> Vec<Lexeme> fails { Problem } {
             while i < source.len && !separator(bytes[i]) { i += 1 }
             let word = source[at..i]
             let operator = word == "AND" || word == "OR" || word == "NOT"
-            tokens.push(Lexeme { kind: if operator { word } else { "word" }, text: word, at })
+            let pair = word == "NEAR" || word == "BEFORE" || word.starts_with("NEAR/") || word.starts_with("BEFORE/")
+            let kind = if operator { word } else if pair { "distance" } else { "word" }
+            tokens.push(Lexeme { kind, text: word, at })
         }
     }
     tokens.push(Lexeme { kind: "end", text: "", at: source.len })

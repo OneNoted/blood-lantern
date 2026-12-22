@@ -57,7 +57,9 @@ fn weights(index: Index, query: Query, results: Evaluation) -> Vec<Weight> {
     for i in 0..query.clauses.len() {
         let df = results.groups[i].len()
         let clause = query.clauses[i]
-        let n = if clause.field == "text" { clause.value.split(" ").len() } else { 1u64 }
+        let n = if clause.field == "text" { clause.value.split(" ").len() }
+            else if spacing(clause.field) { 2u64 }
+            else { 1u64 }
         let boost = if clause.field == "def" { 8u64 } else if n > 4 { 7u64 } else { 3 + n }
         out.push(Weight { df, rarity: rarity(index.lines.len(), df), boost })
     }

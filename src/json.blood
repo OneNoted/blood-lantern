@@ -31,6 +31,9 @@ fn proof_json(query: Query, hit: Hit) -> str {
     for item in hit.proof {
         let clause = query.clauses[item.clause]
         let label = "\"field\":${quote(clause.field)},\"value\":${quote(clause.value)}"
+        if spacing(clause.field) {
+            label.push(",\"right\":${quote(clause.right)},\"distance\":${clause.distance}")
+        }
         let counts = "\"tf\":${item.count},\"df\":${item.df},\"idf\":${item.rarity}"
         parts.push("{$label,$counts,\"boost\":${item.boost},\"points\":${item.points}}")
     }
