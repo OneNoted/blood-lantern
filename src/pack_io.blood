@@ -1,0 +1,96 @@
+namespace lantern
+
+struct Collection {
+    handle: std.os.Fd
+    directory: Directory
+}
+
+fn at_offset(handle: std.os.Fd, offset: u64, length: u64) -> std.bytes.Bytes needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let bytes = std.bytes.Bytes.new()
+    if length > ARCHIVE_LIMIT || std.sys.Fs.read_at(handle, offset, length, mut bytes)? != length {
+        fail Problem { why: "short collection read at byte $offset" }
+    }
+    bytes
+}
+
+fn read_directory(handle: std.os.Fd, length: u64) -> Directory needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    if length < 17 || length > PACK_BYTES { fail Problem { why: "invalid collection length" } }
+    if at_offset(handle, 0, COLLECTION_MAGIC.len)? != COLLECTION_MAGIC.bytes() {
+        fail Problem { why: "unrecognized collection or version" }
+    }
+    let end = Reader { data: at_offset(handle, length - 4, 4)? }
+    let n = get_check(mut end)?
+    if n < 9 || n > DIRECTORY_LIMIT || n > length - COLLECTION_MAGIC.len {
+        fail Problem { why: "invalid collection directory length" }
+    }
+    open_directory(at_offset(handle, length - n, n)?, length)?
+}
+
+fn open_collection(path: str) -> Collection needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let info = std.sys.Fs.stat(path)?
+    if !(info.kind is .File) { fail Problem { why: "expected a regular collection file: $path" } }
+    let handle = std.sys.Fs.open(path, .Read)?
+    try {
+        Collection { handle, directory: read_directory(handle, info.len)? }
+    } catch {
+        Problem { why } => {
+            std.sys.Fs.close(handle)?
+            fail Problem { why }
+        },
+        std.sys.IoError { kind, .. } => {
+            std.sys.Fs.close(handle)?
+            fail std.sys.IoError { path, kind }
+        },
+    }
+}
+
+fn read_pack(collection: Collection, pack: Pack, after: str) -> Archive needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let data = at_offset(collection.handle, pack.offset, pack.length)?
+    unpack(data, pack, after)?
+}
+
+fn verify_packs(collection: Collection) needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let after = ""
+    for pack in collection.directory.packs {
+        let archive = read_pack(collection, pack, after)?
+        let _ = materialize(archive, true)?
+        after = archive.paths[pack.files - 1]
+    }
+}
+
+fn list_packs(directory: Directory, json: bool) -> str {
+    let lines: Vec<str> = []
+    for item in directory.packs {
+        if json {
+            let part = "{\"offset\":${item.offset},\"length\":${item.length},\"files\":${item.files}"
+            part.push(",\"bytes\":${item.size},\"lines\":${item.rows},\"tokens\":${item.tokens}}")
+            lines.push(move part)
+        } else {
+            let label = "offset=${item.offset} length=${item.length} files=${item.files}"
+            lines.push("$label bytes=${item.size} lines=${item.rows} tokens=${item.tokens}")
+        }
+    }
+    if json { return "[${std.text.join(lines, ",")}]" }
+    let output = collection_summary(directory)
+    for line in lines { output.push("\n$line") }
+    output
+}
+
+fn inspect_collection(path: str, verify: bool, json: bool) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let collection = open_collection(path)?
+    if verify {
+        try { verify_packs(collection)? } catch {
+            Problem { why } => {
+                std.sys.Fs.close(collection.handle)?
+                fail Problem { why }
+            },
+            std.sys.IoError { kind, .. } => {
+                std.sys.Fs.close(collection.handle)?
+                fail std.sys.IoError { path, kind }
+            },
+        }
+    }
+    std.sys.Fs.close(collection.handle)?
+    if verify { "verified ${collection_summary(collection.directory)}" }
+    else { list_packs(collection.directory, json) }
+}

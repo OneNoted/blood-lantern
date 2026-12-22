@@ -14,7 +14,9 @@ fn walk(mut state: Walk, opts: TreeOptions, parent: str, depth: u64) needs { std
     if !(info.kind is .Dir) { fail Problem { why: "expected a directory: $dir" } }
     let entries = std.sys.Fs.list(dir)?
     state.visited += entries.len()
-    if state.visited > 16384 { fail Problem { why: "tree exceeds 16384 entries" } }
+    let visit_cap = if opts.pack_files > 0 { 65536u64 } else { 16384u64 }
+    let file_cap = if opts.pack_files > 0 { PACK_FILES } else { 512u64 }
+    if state.visited > visit_cap { fail Problem { why: "tree exceeds $visit_cap entries" } }
     for entry in entries {
         let name = entry.name
         if name.starts_with(".") { continue }
@@ -29,7 +31,7 @@ fn walk(mut state: Walk, opts: TreeOptions, parent: str, depth: u64) needs { std
                 let stat = std.sys.Fs.stat(join_path(opts.root, label))?
                 if stat.dev == state.device && stat.inode == state.inode { continue }
             }
-            if state.names.len() == 512 { fail Problem { why: "tree exceeds 512 selected files" } }
+            if state.names.len() == file_cap { fail Problem { why: "tree exceeds $file_cap selected files" } }
             state.names.push(label)
         }
     }
