@@ -1,0 +1,80 @@
+namespace lantern
+
+fn signal_module() -> str {
+    let source = "namespace rail.west\n\npub struct Lamp { state: bool }\n"
+    source.push("impl Lamp {\n    pub fn switch_on(self: Lamp) -> bool\n")
+    source.push("        needs { Reader } fails { Fault } {\n")
+    source.push("        if self.state { return flip(self.state); }\n")
+    source.push("        return false;\n    }\n}\n")
+    source.push("fn flip(on: bool) -> bool { !on }\n")
+    source.push("test \"turn on lamp\" { assert flip(false) }\n")
+    source
+}
+
+fn by_line(index: Index, number: u64) -> u64 {
+    for line in index.lines {
+        if line.number == number { return line.scope }
+    }
+    NO_SCOPE
+}
+
+test "Blood declarations keep exact labels, visibility, owner and extent around effect blocks" {
+    let index = Index {}
+    add_file(mut index, "yard.BLOOD", signal_module())?
+    assert index.scopes.len() == 6
+    assert index.scopes[0].kind == "namespace" && index.scopes[0].name == "rail.west"
+    assert index.scopes[1].public && index.scopes[1].full == "rail.west.Lamp"
+    let method = index.scopes[3]
+    assert method.name == "switch_on" && method.full == "rail.west.Lamp.switch_on"
+    assert method.first == 5 && method.last == 9 && method.parent == 2 && method.public
+    assert index.scopes[2].last == 10
+    assert by_line(index, 6) == 3 && by_line(index, 7) == 3 && by_line(index, 8) == 3
+    assert index.scopes[4].name == "flip" && !index.scopes[4].public
+    assert index.scopes[5].kind == "test" && index.scopes[5].name == "turn on lamp"
+    let sites = symbol_hits(index, "flip", "symbol")
+    assert sites.len() == 3 && token_id(sites[0]) == 0 && token_id(sites[1]) == 1
+    assert symbol_hits(index, "flip", "def").len() == 1
+    assert symbol_hits(index, "flip", "ref").len() == 2
+    assert symbol_hits(index, "Flip", "symbol").len() == 0
+}
+
+test "strings, line comments, nested block comments and embedded listings hide fake declarations" {
+    let source = "fn first() {\n"
+    source.push("  let text = \"quoted \\\"} hidden\\\"\";\n")
+    source.push("  \x2f\x2f } fn hidden() {}\n")
+    source.push("  \x2f* } \x2f* hidden *\x2f\n")
+    source.push("     hidden *\x2f target()\n")
+    source.push("  let assembly = \"\"\"\n  } hidden\n  fn hidden() {}\n  \"\"\"\n")
+    source.push("  target()\n}\nfn last() {}\n")
+    let index = Index {}
+    add_file(mut index, "a.blood", source)?
+    assert index.scopes.len() == 2 && index.scopes[0].last == 11 && index.scopes[1].first == 12
+    assert symbol_hits(index, "hidden", "symbol").len() == 0
+    assert symbol_hits(index, "target", "ref").len() == 2
+    assert symbol_hits(index, "let", "ref").len() == 0
+    assert concord(index, "hidden")?.len() == 6
+}
+
+test "declaration metadata from a saved segment has global row and file coordinates" {
+    let archive = Archive {}
+    include_source(mut archive, encode_source("guide.txt", "key\nfn flip")?)?
+    include_source(mut archive, encode_source("src/main.blood", signal_module())?)?
+    let index = materialize(open_archive(archive_bytes(archive)?)?, true)?
+    assert index.scopes[0].file == 1 && index.lines[1].scope == NO_SCOPE
+    let definitions = symbol_hits(index, "flip", "def")
+    assert definitions.len() == 1
+    let row = index.lines[line_id(definitions[0])]
+    assert row.number == 11 && row.file == 1
+    assert row.text[byte_start(definitions[0])..byte_end(definitions[0])] == "flip"
+}
+
+test "incomplete signatures do not hide later declarations or bleed across files" {
+    let index = Index {}
+    add_file(mut index, "a.blood", "pub fn pending(x: u64)\nfn done() {}\nfn open() {\n    ok()")?
+    add_file(mut index, "b.blood", "fn Buffer.size() -> u64 { 7 }")?
+    assert index.scopes.len() == 4 && index.scopes[0].last == 1
+    assert index.scopes[2].last == 4 && index.scopes[3].parent == NO_SCOPE
+    assert index.scopes[3].full == "Buffer.size"
+    let uses = symbol_hits(index, "ok", "ref")
+    assert uses.len() == 1 && index.lines[line_id(uses[0])].scope == 2
+}

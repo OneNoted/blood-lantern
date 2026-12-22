@@ -13,6 +13,7 @@ pub struct Line {
     number: u64
     text: str
     length: u64
+    scope: u64 = NO_SCOPE
 }
 
 pub struct Term {
@@ -26,6 +27,9 @@ pub struct Index {
     lines: Vec<Line> = []
     terms: Vec<Term> = []
     ids: Map<str, u64> = Map.new()
+    scopes: Vec<Scope> = []
+    symbols: Map<str, u64> = Map.new()
+    sites: Vec<Vec<u64>> = []
     tokens: u64 = 0
     size: u64 = 0
 }
@@ -88,5 +92,7 @@ fn append_line(mut index: Index, line: Line, words: Vec<Word>) {
 pub fn add_file(mut index: Index, path: str, text: str) fails { Problem } {
     check_capacity(index, path, text.len, 0, 0)?
     let source = source_index(path, text)?
+    let first = index.lines.len()
     append_source(mut index, source)?
+    structured_source(mut index, first, text)?
 }

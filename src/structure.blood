@@ -1,0 +1,52 @@
+namespace lantern
+
+const NO_SCOPE: u64 = 65536
+
+pub struct Scope {
+    file: u64
+    first: u64
+    last: u64
+    name: str
+    full: str
+    kind: str
+    parent: u64 = NO_SCOPE
+    public: bool = false
+}
+
+fn symbol_site(mut index: Index, name: str, position: u64) {
+    if name.len == 0 || name.len > 512 { return }
+    let id = index.symbols.get(name) ?? index.sites.len()
+    if id == index.sites.len() {
+        index.symbols.put(name, id)
+        index.sites.push([])
+    }
+    index.sites[id].push(position)
+}
+
+fn symbol_hits(index: Index, name: str, field: str) -> Vec<u64> {
+    let id = index.symbols.get(name) ?? return []
+    let result: Vec<u64> = []
+    for p in index.sites[id] {
+        let declaration = token_id(p) == 1
+        if field == "symbol" || (field == "def") == declaration { result.push(p) }
+    }
+    result
+}
+
+fn structured_source(mut index: Index, first: u64, text: str) fails { Problem } {
+    let file = index.files.len() - 1
+    let path = index.files[file]
+    if !path.to_lowercase().ends_with(".blood") { return }
+    let cursor = Lines { raw: text }
+    let scanner = BloodScan {}
+    let row = first
+    while cursor.offset < text.len {
+        let body = next_line(mut cursor, path)?
+        let indexed = row < index.lines.len() && index.lines[row].number == cursor.number
+        let code = blood_lex(mut scanner.lexer, body)
+        let at = if indexed { row } else { ROW_LIMIT }
+        blood_line(mut index, mut scanner, code, file, cursor.number, at)
+        if indexed { row += 1 }
+    }
+    for frame in scanner.open { index.scopes[frame.scope].last = cursor.number }
+}

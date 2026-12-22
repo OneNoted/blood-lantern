@@ -93,7 +93,9 @@ fn materialize(archive: Archive, verify: bool) -> Index fails { Problem } {
                 fail Problem { why: "postings differ from source text: ${source.path}" }
             }
         }
+        let first = index.lines.len()
         append_source(mut index, part)?
+        structured_source(mut index, first, source.text)?
     }
     index
 }
