@@ -39,6 +39,7 @@ run = [
     "python3 tests/subset.py",
     "python3 tests/pack_search.py",
     "python3 tests/symbols.py",
+    "python3 tests/links.py",
     "python3 tests/markdown.py",
     "python3 tests/prefix.py",
     "python3 tests/proximity.py",

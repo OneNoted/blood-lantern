@@ -1,0 +1,42 @@
+namespace lantern
+
+test "links count declarations and repeated sites while omitting literal text" {
+    let index = Index {}
+    add_file(mut index, "one.blood", "fn raise() { bell() }\nfn bell() {}\n")?
+    add_file(mut index, "two.blood", "fn ring() { raise() bell() raise() \"ghost\" }\nfn bell() {}\n")?
+    let target = Target { path: "two.blood", line: 1 }
+    let links = line_symbols(index, target)?
+    count_links(mut links, index)
+    assert links.distinct == 3 && links.names[0].name == "ring"
+    let raise = links.names[1]
+    assert raise.name == "raise" && raise.local == 2 && raise.start == 12 && raise.stop == 17
+    assert raise.definitions.count == 1 && raise.references.count == 2
+    assert raise.definitions.path == "one.blood" && raise.definitions.line == 1
+    let bell = links.names[2]
+    assert bell.name == "bell" && bell.definitions.count == 2 && bell.references.count == 2
+    assert bell.definitions.line == 2 && bell.references.path == "one.blood"
+    assert links_text(links).contains("one.blood:2:4")
+    assert links_json(links).contains("\"distinct\":3")
+}
+
+test "links keep the actual declaration spelling of dotted names and tests" {
+    let index = Index {}
+    add_file(mut index, "data.blood", "fn Box.open() { turn() }\ntest \"green lamp\" { turn() }\n..\n")?
+    add_file(mut index, "manual.md", "fn turn()")?
+    let first = line_symbols(index, Target { path: "data.blood", line: 1 })?
+    assert first.names[0].name == "Box.open" && first.names[0].stop == 11
+    let second = line_symbols(index, Target { path: "data.blood", line: 2 })?
+    assert second.names[0].name == "green lamp" && second.names[1].name == "turn"
+    assert line_symbols(index, Target { path: "manual.md", line: 1 })?.distinct == 0
+    assert line_symbols(index, Target { path: "data.blood", line: 3 })?.distinct == 0
+}
+
+test "line symbol output bounds names while counting all distinct keys" {
+    let text = ""
+    for i in 0..150 { text.push("light$i ") }
+    let index = Index {}
+    add_file(mut index, "notes.blood", text)?
+    let links = line_symbols(index, Target { path: "notes.blood", line: 1 })?
+    assert links.distinct == 150 && links.names.len() == 100
+    assert links.names[0].name == "light0" && links.names[99].name == "light99"
+}
