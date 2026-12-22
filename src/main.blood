@@ -4,6 +4,7 @@ const HELP: str = """
     lantern build INDEX FILE...
     lantern collect COLLECTION ROOT [--reuse PREVIOUS] [--ext LIST] [--pack-files N] [--dry-run]
     lantern subset INPUT OUTPUT [--project NAME]... [--ext LIST] [--pack-files N] [--dry-run]
+    lantern changes BEFORE AFTER [--project NAME] [--limit N] [--json]
     lantern packs COLLECTION [--json]
     lantern verify --collection COLLECTION
     lantern scan INDEX ROOT [--ext LIST] [--dry-run]
@@ -81,6 +82,10 @@ fn occurrence(index: Index, point: u64) -> str {
 fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") {
         std.sys.Stdio.println(HELP)
+        return 0u8
+    }
+    if args[0] == "changes" {
+        std.sys.Stdio.println(snapshot_changes(change_options(args)?)?)
         return 0u8
     }
     if args[0] == "subset" {
