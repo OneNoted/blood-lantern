@@ -1,0 +1,42 @@
+namespace lantern
+
+test "subset selectors choose exact projects and optional extension intersections" {
+    let job = subset_options(["subset", "in.lnc", "out.lnc", "--project", "Rail",
+        "--project", ".", "--ext", ".md,txt", "--pack-files", "3", "--dry-run"])?
+    assert job.limit == 3 && job.dry && job.input == "in.lnc" && job.output == "out.lnc"
+    let selection = job.selection ?? fail Problem { why: "missing selector" }
+    for path in ["Rail/ReadMe.MD", "Rail/spec/test.txt", "top.md"] { assert selected_source(selection, path) }
+    for path in ["rail/t.txt", "Rail-other/a.md", "old/Rail/t.md", "Rail/test.py", "top"] {
+        assert !selected_source(selection, path)
+    }
+    let project = subset_options(["subset", "in", "out", "--project", "A"])?.selection ??
+        fail Problem { why: "missing selector" }
+    assert selected_source(project, "A/custom.kind")
+    let texts = subset_options(["subset", "in", "out", "--ext", "txt"])?.selection ??
+        fail Problem { why: "missing selector" }
+    assert selected_source(texts, "path/log.txt") && !selected_source(texts, "path/log.md")
+}
+
+test "subset plans refuse implicit full copies and ambiguous switches" {
+    for args in [
+        ["subset", "a", "b"], ["subset", "a", "b", "--pack-files", "10"],
+        ["subset", "a", "b", "--project"], ["subset", "a", "b", "--project", "a/b"],
+        ["subset", "a", "b", "--project", "a", "--project", "a"],
+        ["subset", "a", "b", "--ext", "md", "--ext", "txt"],
+        ["subset", "a", "b", "--ext", "md", "--dry-run", "--dry-run"],
+        ["subset", "a", "b", "--ext", "md", "--pack-files", "0"],
+        ["subset", "a", "b", "--unknown", "a"],
+    ] {
+        let why = try { let _ = subset_options(args)?; "" } catch { Problem { why } => why }
+        assert why != ""
+    }
+}
+
+test "every named project needs at least one selected source" {
+    let selected = Selection { projects: ["a", "other"] }
+    let why = try { selection_complete(selected, ["a"])?; "" } catch { Problem { why } => why }
+    assert why.contains("other")
+    selection_complete(selected, ["other", "a"])?
+    let none = try { selection_complete(Selection {}, [])?; "" } catch { Problem { why } => why }
+    assert none.contains("no sources")
+}
