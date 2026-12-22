@@ -32,7 +32,7 @@ fn why_index(index: Index, req: WhyRequest, json: bool) -> str fails { Problem }
 
 fn why_pack(collection: Collection, req: WhyRequest, json: bool) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let groups = FacetTable {}
-    let survey = survey_packs(collection, req.query, req.target.path, mut groups)?
+    let survey = survey_packs(collection, req.query, req.target.path, false, mut groups)?
     let pack = survey.target ?? fail Problem { why: "unknown source: ${req.target.path}" }
     let archive = read_pack(collection, pack, "")?
     let index = materialize(archive, false)?

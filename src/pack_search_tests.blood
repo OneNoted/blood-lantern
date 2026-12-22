@@ -51,11 +51,12 @@ test "global candidate list reproduces single index text and JSON for filtered t
         let ranking = weights(stats, query)
         for json in [true, false] {
             let opts = SearchOptions { json, spans: true, context: 1, explain: true, limit: 3 }
-            let left = local_winners(a, query, ranking, opts)?
-            let right = local_winners(b, query, ranking, opts)?
+            let window = PageWindow {}
+            let left = local_winners(a, query, ranking, opts, 0, mut window)?
+            let right = local_winners(b, query, ranking, opts, a.lines.len(), mut window)?
             let page = merge_top(left, right, opts.limit)
             let ordinary = ranked_search(full, query, opts)?
-            let output = collection_page(query, stats, ordinary.total, page, opts)
+            let output = collection_page(query, stats, ordinary.total, page, opts, window)?
             assert output == render_results(full, query, ordinary, opts)
         }
     }

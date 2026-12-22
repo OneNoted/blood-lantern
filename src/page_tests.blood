@@ -72,3 +72,43 @@ test "page parsing rejects damaged and oversized tokens" {
         assert bad
     }
 }
+
+test "paged search composes with ranking and display options alone" {
+    let opts = search_options(["search", "--collection", "shelf", "--limit", "3", "--page", "first", "--spans", "key"])?
+    assert opts.page.enabled && !opts.page.resume && opts.spans && opts.limit == 3 && opts.next == 8
+    for args in [
+        ["count", "--page", "first"], ["session", "--page", "first"], ["facets", "--page", "first"],
+        ["search", "--page"], ["search", "--page", "first", "--page", "first"], ["search", "--page", "last"],
+    ] {
+        let rejected = try { let _ = search_options(args)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+}
+
+test "packed paging skips earlier winners while counting rows in nonmatching packs" {
+    let books = [
+        source_index("a", "train\ntrain\nlamp")?,
+        source_index("b", "lamp\nlamp\nkey")?,
+        source_index("c", "train\ntrain")?,
+    ]
+    let all = Index {}
+    let signature = std.bytes.Bytes.new()
+    let query = parse_query("train")?
+    let stats = corpus(query)
+    for book in books {
+        note_sources(mut signature, book)
+        count_terms(mut stats, book, evaluate(book, query)?)
+        append_source(mut all, book)?
+    }
+    let first = search_page(all, query, 2, page_request("first")?)?
+    let request = page_request(first.page.next)?
+    let opts = SearchOptions { page: request, limit: 1, json: true, spans: true, explain: true }
+    let window = page_window(request, query, signature)?
+    let ranking = weights(stats, query)
+    let left = local_winners(books[0], query, ranking, opts, 0, mut window)?
+    let right = local_winners(books[2], query, ranking, opts, 6, mut window)?
+    assert left.len() == 0 && right[0].row == 6
+    let report = collection_page(query, stats, 4, right, opts, window)?
+    let ordinary = ranked_search(all, query, opts)?
+    assert report == render_results(all, query, ordinary, opts)
+}

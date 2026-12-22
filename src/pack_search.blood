@@ -6,10 +6,16 @@ struct PrefixLimit {
     seen: Vec<str> = []
 }
 
+struct MatchingPack {
+    pack: Pack
+    base: u64
+}
+
 struct Survey {
     stats: Corpus
     total: u64 = 0
-    selected: Vec<Pack> = []
+    selected: Vec<MatchingPack> = []
+    signature: std.bytes.Bytes = std.bytes.Bytes.new()
     target: Option<Pack> = .None
 }
 
@@ -50,7 +56,7 @@ fn note_words(mut watches: Vec<PrefixLimit>, keys: Vec<str>) fails { Problem } {
     }
 }
 
-fn survey_packs(collection: Collection, query: Query, label: str, mut groups: FacetTable) -> Survey needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn survey_packs(collection: Collection, query: Query, label: str, paged: bool, mut groups: FacetTable) -> Survey needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let survey = Survey { stats: corpus(query) }
     let watches = prefix_limits(query)
     let after = ""
@@ -59,38 +65,42 @@ fn survey_packs(collection: Collection, query: Query, label: str, mut groups: Fa
         after = archive.paths[pack.files - 1]
         if label != "" && archive.paths.contains(label) { survey.target = .Some { value: pack } }
         let index = materialize(archive, false)?
+        if paged { note_sources(mut survey.signature, index) }
         if watches.len() != 0 {
             index.lexicon = vocabulary(index)
             note_words(mut watches, index.lexicon)?
         }
         let matches = evaluate(index, query)?
         if groups.field != "" { add_facets(mut groups, index, matches.rows)? }
-        count_terms(mut survey.stats, index, matches)
         if matches.rows.len() != 0 {
             survey.total += matches.rows.len()
-            survey.selected.push(pack)
+            survey.selected.push(MatchingPack { pack, base: survey.stats.rows })
         }
+        count_terms(mut survey.stats, index, matches)
     }
     survey
 }
 
-fn local_winners(index: Index, query: Query, ranking: Ranking, opts: SearchOptions) -> Vec<RankedLine> fails { Problem } {
-    let found = ranked_rows(index, evaluate(index, query)?, ranking, opts.limit)
+fn local_winners(index: Index, query: Query, ranking: Ranking, opts: SearchOptions, base: u64, mut window: PageWindow) -> Vec<RankedLine> fails { Problem } {
+    let found = ranked_window(index, evaluate(index, query)?, ranking, opts.limit, base, mut window)
     if opts.spans { mark_results(index, query, mut found.hits)? }
     let winners: Vec<RankedLine> = []
     for hit in found.hits {
         let body = if opts.json { hit_json(index, query, hit, opts.explain, opts.context) }
             else { hit_text(index, query, hit, opts.explain, opts.context) }
-        winners.push(RankedLine { score: hit.score, body })
+        winners.push(RankedLine { score: hit.score, row: base + hit.row, body })
     }
     winners
 }
 
-fn collection_page(query: Query, stats: Corpus, total: u64, winners: Vec<RankedLine>, opts: SearchOptions) -> str {
+fn collection_page(query: Query, stats: Corpus, total: u64, winners: Vec<RankedLine>, opts: SearchOptions, window: PageWindow) -> str fails { Problem } {
+    let n = winners.len()
+    let last = if n == 0 { RankedLine { score: 0, body: "" } } else { winners[n - 1] }
+    let page = finish_page(window, total, n, last.score, last.row)?
     let hits: Vec<str> = []
     for hit in winners { hits.push(hit.body) }
-    if opts.json { return frame_json(query, total, stats.rows, stats.tokens, hits, opts.explain, PageInfo {}) }
-    let header = text_header(query, total, hits.len(), stats.rows, stats.tokens, opts.explain, PageInfo {})
+    if opts.json { return frame_json(query, total, stats.rows, stats.tokens, hits, opts.explain, page) }
+    let header = text_header(query, total, hits.len(), stats.rows, stats.tokens, opts.explain, page)
     header.push(std.text.join(hits, ""))
     header
 }
@@ -101,7 +111,7 @@ struct PackReply {
 }
 
 fn search_packs(collection: Collection, query: Query, opts: SearchOptions, count: bool, mut groups: FacetTable) -> PackReply needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
-    let survey = survey_packs(collection, query, "", mut groups)?
+    let survey = survey_packs(collection, query, "", opts.page.enabled, mut groups)?
     if groups.field != "" {
         let report = finish_facets(groups, opts.limit)
         return PackReply { total: survey.total, body: facet_report(report, opts.json) }
@@ -109,13 +119,14 @@ fn search_packs(collection: Collection, query: Query, opts: SearchOptions, count
     if count { return PackReply { total: survey.total, body: "${survey.total}" } }
     let ranking = weights(survey.stats, query)
     let winners: Vec<RankedLine> = []
-    for pack in survey.selected {
-        let archive = read_pack(collection, pack, "")?
+    let window = page_window(opts.page, query, survey.signature)?
+    for selected in survey.selected {
+        let archive = read_pack(collection, selected.pack, "")?
         let index = materialize(archive, false)?
-        let local = local_winners(index, query, ranking, opts)?
+        let local = local_winners(index, query, ranking, opts, selected.base, mut window)?
         winners = merge_top(winners, local, opts.limit)
     }
-    let body = collection_page(query, survey.stats, survey.total, winners, opts)
+    let body = collection_page(query, survey.stats, survey.total, winners, opts, window)?
     PackReply { total: survey.total, body }
 }
 

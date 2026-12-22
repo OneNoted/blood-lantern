@@ -14,6 +14,7 @@ struct Ranking {
 
 struct RankedLine {
     score: u64
+    row: u64 = 0
     body: str
 }
 

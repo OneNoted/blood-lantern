@@ -15,7 +15,7 @@ const HELP: str = """
     lantern verify INDEX
     lantern export [--collection] INDEX OUTPUT.html [--title TITLE] [--query QUERY]
     lantern outline [--json] [--index INDEX] [FILE...]
-    lantern search [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX | --collection COLLECTION] QUERY [FILE...]
+    lantern search [--limit N] [--page first|CURSOR] [--context N] [--spans] [--explain] [--json] [--index INDEX | --collection COLLECTION] QUERY [FILE...]
     lantern session [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] [FILE...]
     lantern concord [--index INDEX] PHRASE [FILE...]
     lantern count [--index INDEX | --collection COLLECTION] QUERY [FILE...]
