@@ -24,6 +24,16 @@ mise run run -- plan '(key OR lamp) path:platform'
 
 The first search ranks the line containing both clues highest and shows which words contributed points. Use `--limit` to choose 1–100 results, default 10. The [search reference](docs/search.md) explains Boolean operators, filters, integer BM25 weights and JSON offsets.
 
+## Find nearby words
+
+```sh
+mise run run -- suggest --json si examples/platform.txt
+mise run run -- search 'sig* AND ke*' examples/platform.txt
+mise run run -- search --explain '"signal box" BEFORE/4 lamp' examples/platform.txt
+```
+
+`BEFORE/4` allows up to four words between the phrase and the lamp. Use `NEAR/4` to accept either order. [Word completion and distance](docs/search.md#word-completion-and-distance) explains how repeated words and overlapping phrases count.
+
 ## Save a snapshot
 
 ```sh
@@ -75,4 +85,4 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations.
 
-Read the [0.4.0 release notes](docs/releases/v0.4.0.md), [0.3.0 release notes](docs/releases/v0.3.0.md), [0.2.0 release notes](docs/releases/v0.2.0.md) and [0.1.0 release notes](docs/releases/v0.1.0.md).
+Read the [0.5.0 release notes](docs/releases/v0.5.0.md), [0.4.0 release notes](docs/releases/v0.4.0.md), [0.3.0 release notes](docs/releases/v0.3.0.md), [0.2.0 release notes](docs/releases/v0.2.0.md) and [0.1.0 release notes](docs/releases/v0.1.0.md).

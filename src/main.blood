@@ -17,6 +17,11 @@ const HELP: str = """
     lantern plan QUERY
     lantern stats [--index INDEX] [FILE...]
     lantern terms TEXT
+
+    Words and phrases    lamp   "signal box"   sig*   lamp NEAR/4 box   box BEFORE/4 lamp
+    Boolean operators    NOT   AND   OR   ( ... )   *
+    Source filters       path:guide   ext:md   line:2..8   def:tokenize   ref:tokenize
+    Structure            kind:fn   scope:Item   access:public   version:2.4.0   section:Fixed
     """
 
 fn visible(text: str) -> str {
