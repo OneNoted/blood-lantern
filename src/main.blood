@@ -8,6 +8,7 @@ const HELP: str = """
     lantern sources INDEX [--json]
     lantern show INDEX LABEL
     lantern verify INDEX
+    lantern outline [--json] [--index INDEX] [FILE...]
     lantern search [--limit N] [--explain] [--json] [--index INDEX] QUERY [FILE...]
     lantern session [--limit N] [--explain] [--json] [--index INDEX] [FILE...]
     lantern concord [--index INDEX] PHRASE [FILE...]
@@ -87,6 +88,12 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
     if args[0] == "verify" && args.len() == 2 {
         let index = materialize(read_archive(args[1])?, true)?
         std.sys.Stdio.println("verified ${summary(index)}")
+        return 0u8
+    }
+    if args[0] == "outline" {
+        let opts = search_options(args)?
+        let index = load_input(opts, args, opts.next)?
+        std.sys.Stdio.println(outline(index, opts.json))
         return 0u8
     }
     if args[0] == "search" { return search_files(args)? }

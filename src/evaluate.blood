@@ -47,6 +47,7 @@ fn filter_rows(index: Index, clause: Clause, negate: bool) -> Vec<u64> {
     for row in 0..index.lines.len() {
         let line = index.lines[row]
         let keep = if clause.field == "line" { line.number >= clause.lo && line.number <= clause.hi }
+            else if scope_field(clause.field) { scope_match(index, line.scope, clause) }
             else { selected[line.file] }
         if keep != negate { rows.push(row << 32) }
     }
@@ -83,7 +84,9 @@ fn select_rows(index: Index, query: Query, groups: Vec<Vec<u64>>, id: u64, negat
     let op = query.ops[id]
     if op.name == "leaf" {
         let clause = query.clauses[op.clause]
-        if clause.field == "text" { return text_rows(groups[op.clause], index.lines.len(), op.clause, negate) }
+        if clause.field == "text" || symbol_field(clause.field) {
+            return text_rows(groups[op.clause], index.lines.len(), op.clause, negate)
+        }
         return filter_rows(index, clause, negate)
     }
     if op.name == "NOT" { return select_rows(index, query, groups, op.left, !negate) }
@@ -99,6 +102,8 @@ pub fn evaluate(index: Index, query: Query) -> Evaluation fails { Problem } {
     for clause in query.clauses {
         if clause.field == "text" {
             result.groups.push(group_hits(phrase_terms(index, clause.value.split(" "))))
+        } else if symbol_field(clause.field) {
+            result.groups.push(group_hits(symbol_hits(index, clause.value, clause.field)))
         } else { result.groups.push([]) }
     }
     result.rows = select_rows(index, query, result.groups, query.root, false)

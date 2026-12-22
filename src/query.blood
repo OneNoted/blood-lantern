@@ -60,7 +60,7 @@ fn atom(mut p: Parser, depth: u64) -> u64 fails { Problem } {
     let field = "text"
     if token.kind == "word" && p.stream[p.pos + 1].kind == ":" {
         field = token.text
-        if field != "text" && field != "path" && field != "ext" && field != "line" {
+        if !known_field(field) {
             fail syntax(token.at, "unknown field $field")
         }
         p.pos += 2

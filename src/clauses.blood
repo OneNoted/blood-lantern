@@ -34,7 +34,16 @@ fn line_filter(arg: Lexeme) -> Clause fails { Problem } {
 
 fn make_clause(field: str, arg: Lexeme) -> Clause fails { Problem } {
     if arg.text.len == 0 { fail syntax(arg.at, "empty field value") }
-    if field == "path" { return Clause { field, value: arg.text, at: arg.at } }
+    if field == "path" || field == "scope" || symbol_field(field) {
+        return Clause { field, value: arg.text, at: arg.at }
+    }
+    if field == "kind" || field == "access" {
+        let value = arg.text.to_lowercase()
+        if field == "access" && value != "public" && value != "private" {
+            fail syntax(arg.at, "expected public or private")
+        }
+        return Clause { field, value, at: arg.at }
+    }
     if field == "line" { return line_filter(arg)? }
     if field == "ext" {
         let suffix = std.text.strip_prefix(arg.text, ".") ?? arg.text

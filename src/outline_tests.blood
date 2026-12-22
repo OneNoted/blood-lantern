@@ -1,0 +1,45 @@
+namespace lantern
+
+test "definition, reference and enclosing scope queries intersect text evidence" {
+    let index = Index {}
+    add_file(mut index, "yard.blood", signal_module())?
+    assert row_numbers(index, "def:flip")? == "7"
+    assert row_numbers(index, "symbol:flip")? == "5,7,8"
+    assert row_numbers(index, "ref:flip")? == "5,8"
+    assert row_numbers(index, "symbol:Flip")? == ""
+    assert row_numbers(index, "kind:fn access:public")? == "3,4,5,6"
+    assert row_numbers(index, "kind:test ref:flip")? == "8"
+    assert row_numbers(index, "def:\"turn on lamp\"")? == "8"
+    assert row_numbers(index, "scope:Lamp ref:flip")? == "5"
+    assert row_numbers(index, "scope:rail.west.Lamp.switch_on false")? == "6"
+    assert row_numbers(index, "def:flip access:private")? == "7"
+    assert row_numbers(index, "kind:namespace")? == "0"
+    assert row_numbers(index, "kind:struct NOT def:Lamp")? == ""
+    assert query_error("access:everyone").contains("public or private")
+}
+
+test "definition boosts and character spans are distinct from tokenized text" {
+    let index = Index {}
+    add_file(mut index, "yard.blood", signal_module())?
+    let q = parse_query("def:switch_on")?
+    let results = search(index, q, 10)?
+    assert results.total == 1 && results.hits[0].proof[0].boost == 8
+    let report = result_text(index, q, results, true)
+    assert report.contains("fn [switch_on](")
+    assert report.contains("rail.west.Lamp.switch_on")
+    let json = result_json(index, q, results, true)
+    assert json.contains("\"scope\":{")
+    assert json.contains("\"public\":true")
+    assert json.contains("\"from\":5,\"to\":9")
+    assert outline(index, false).contains("yard.blood:5..9  pub fn rail.west.Lamp.switch_on")
+    assert outline(Index {}, true) == "[]"
+}
+
+test "references count all real spellings on one line and never occurrences in string literals" {
+    let index = Index {}
+    add_file(mut index, "a.blood", "fn a() { f(f(1)); put(\"f\"); }")?
+    let hit = search(index, parse_query("ref:f")?, 10)?.hits[0]
+    assert hit.proof[0].count == 2 && hit.start == 9 && hit.stop == 10
+    assert row_numbers(index, "text:f NOT ref:f")? == ""
+    assert row_numbers(index, "NOT kind:fn")? == ""
+}
