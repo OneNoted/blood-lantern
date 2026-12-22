@@ -23,6 +23,7 @@ pub struct Results {
     total: u64
     context: u64 = 0
     hits: Vec<Hit> = []
+    page: PageInfo = PageInfo {}
 }
 
 struct Weight {
@@ -98,22 +99,41 @@ fn rank_row(index: Index, matches: Evaluation, ranking: Ranking, mut offsets: Ve
     hit
 }
 
-fn ranked_rows(index: Index, matches: Evaluation, ranking: Ranking, limit: u64) -> Results {
+fn ranked_window(index: Index, matches: Evaluation, ranking: Ranking, limit: u64, base: u64, mut window: PageWindow) -> Results {
     let result = Results { total: matches.rows.len() }
     let offsets: Vec<u64> = []
     for i in 0..ranking.factors.len() { offsets.push(0) }
     for selected in matches.rows {
         let hit = rank_row(index, matches, ranking, mut offsets, selected)
+        if window.request.resume && skip_hit(mut window, hit.score, base + hit.row) { continue }
         retain(mut result.hits, hit, limit)
     }
     finish_heap(mut result.hits)
     result
 }
 
-pub fn search(index: Index, query: Query, limit: u64) -> Results fails { Problem } {
+fn ranked_rows(index: Index, matches: Evaluation, ranking: Ranking, limit: u64) -> Results {
+    let window = PageWindow {}
+    ranked_window(index, matches, ranking, limit, 0, mut window)
+}
+
+fn search_page(index: Index, query: Query, limit: u64, request: PageRequest) -> Results fails { Problem } {
     if limit == 0 || limit > 100 { fail Problem { why: "expected a result limit of 1..100" } }
     let matches = evaluate(index, query)?
     let stats = corpus(query)
     count_terms(mut stats, index, matches)
-    ranked_rows(index, matches, weights(stats, query), limit)
+    let ranking = weights(stats, query)
+    if !request.enabled { return ranked_rows(index, matches, ranking, limit) }
+    let signature = std.bytes.Bytes.new()
+    note_sources(mut signature, index)
+    let window = page_window(request, query, signature)?
+    let result = ranked_window(index, matches, ranking, limit, 0, mut window)
+    let n = result.hits.len()
+    let last = if n == 0 { Hit { row: 0 } } else { result.hits[n - 1] }
+    result.page = finish_page(window, result.total, n, last.score, last.row)?
+    result
+}
+
+pub fn search(index: Index, query: Query, limit: u64) -> Results fails { Problem } {
+    search_page(index, query, limit, PageRequest {})?
 }

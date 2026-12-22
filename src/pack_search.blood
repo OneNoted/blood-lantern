@@ -89,8 +89,8 @@ fn local_winners(index: Index, query: Query, ranking: Ranking, opts: SearchOptio
 fn collection_page(query: Query, stats: Corpus, total: u64, winners: Vec<RankedLine>, opts: SearchOptions) -> str {
     let hits: Vec<str> = []
     for hit in winners { hits.push(hit.body) }
-    if opts.json { return frame_json(query, total, stats.rows, stats.tokens, hits, opts.explain) }
-    let header = text_header(query, total, hits.len(), stats.rows, stats.tokens, opts.explain)
+    if opts.json { return frame_json(query, total, stats.rows, stats.tokens, hits, opts.explain, PageInfo {}) }
+    let header = text_header(query, total, hits.len(), stats.rows, stats.tokens, opts.explain, PageInfo {})
     header.push(std.text.join(hits, ""))
     header
 }

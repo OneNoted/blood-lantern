@@ -62,8 +62,12 @@ fn search_options(args: Vec<str>) -> SearchOptions fails { Problem } {
     opts
 }
 
-fn text_header(query: Query, total: u64, shown: u64, rows: u64, tokens: u64, explain: bool) -> str {
+fn text_header(query: Query, total: u64, shown: u64, rows: u64, tokens: u64, explain: bool, page: PageInfo) -> str {
     let output = "matches=$total shown=$shown"
+    if page.enabled {
+        let next = if page.next == "" { "end" } else { page.next }
+        output.push(" skipped=${page.skipped} next=$next")
+    }
     if explain {
         output.push(" lines=$rows tokens=$tokens")
         output.push("\n${visible(plan(query))}")
@@ -92,7 +96,7 @@ fn hit_text(index: Index, query: Query, hit: Hit, explain: bool, radius: u64) ->
 }
 
 fn result_text(index: Index, query: Query, result: Results, explain: bool) -> str {
-    let output = text_header(query, result.total, result.hits.len(), index.lines.len(), index.tokens, explain)
+    let output = text_header(query, result.total, result.hits.len(), index.lines.len(), index.tokens, explain, result.page)
     for hit in result.hits { output.push(hit_text(index, query, hit, explain, result.context)) }
     output
 }

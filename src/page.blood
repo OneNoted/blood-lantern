@@ -1,0 +1,91 @@
+namespace lantern
+
+struct PageRequest {
+    enabled: bool = false
+    resume: bool = false
+    stamp: u64 = 0
+    score: u64 = 0
+    row: u64 = 0
+}
+
+struct PageWindow {
+    request: PageRequest = PageRequest {}
+    stamp: u64 = 0
+    skipped: u64 = 0
+    found: bool = false
+}
+
+pub struct PageInfo {
+    enabled: bool = false
+    skipped: u64 = 0
+    next: str = ""
+}
+
+fn cursor_number(value: str) -> u64 fails { Problem } {
+    let bad = Problem { why: "invalid page cursor" }
+    if value.len == 0 || value.len > 10 || (value.len > 1 && value.byte(0) == 48) { fail bad }
+    let result: u64 = 0
+    for byte in value.bytes() {
+        if byte < 48 || byte > 57 { fail bad }
+        result = result * 10 + byte.to_u64() - 48
+    }
+    if result > 0xffffffff { fail bad }
+    result
+}
+
+fn cursor_token(stamp: u64, score: u64, row: u64) -> str {
+    let body = "p1.$stamp.$score.$row"
+    "$body.${checksum(body.bytes())}"
+}
+
+fn page_request(value: str) -> PageRequest fails { Problem } {
+    if value == "first" { return PageRequest { enabled: true } }
+    let hint = Problem { why: "expected first or a valid page cursor" }
+    if value.len > 46 { fail hint }
+    let fields = value.split(".")
+    if fields.len() != 5 || fields[0] != "p1" { fail hint }
+    let stamp = cursor_number(fields[1])?
+    let score = cursor_number(fields[2])?
+    let row = cursor_number(fields[3])?
+    if row >= 2097152 || cursor_token(stamp, score, row) != value { fail hint }
+    PageRequest { enabled: true, resume: true, stamp, score, row }
+}
+
+fn note_sources(mut signature: std.bytes.Bytes, index: Index) {
+    for i in 0..index.files.len() {
+        let path = index.files[i]
+        let text = index.sources[i]
+        put_number(mut signature, path.len)
+        put_number(mut signature, checksum(path.bytes()))
+        put_number(mut signature, text.len)
+        put_number(mut signature, checksum(text.bytes()))
+    }
+}
+
+fn page_window(request: PageRequest, query: Query, signature: std.bytes.Bytes) -> PageWindow fails { Problem } {
+    if !request.enabled { return PageWindow {} }
+    let header = "p1".bytes()
+    put_string(mut header, plan(query))
+    header.push_bytes(signature)
+    let stamp = checksum(header)
+    if request.resume && request.stamp != stamp {
+        fail Problem { why: "page cursor belongs to a different query or snapshot" }
+    }
+    PageWindow { request, stamp }
+}
+
+fn skip_hit(mut window: PageWindow, score: u64, row: u64) -> bool {
+    let cut = window.request
+    if score < cut.score || (score == cut.score && row > cut.row) { return false }
+    if score == cut.score && row == cut.row { window.found = true }
+    window.skipped += 1
+    true
+}
+
+fn finish_page(window: PageWindow, total: u64, shown: u64, score: u64, row: u64) -> PageInfo fails { Problem } {
+    if !window.request.enabled { return PageInfo {} }
+    if window.request.resume && !window.found { fail Problem { why: "page cursor match no longer present" } }
+    let page = PageInfo { enabled: true, skipped: window.skipped }
+    if window.skipped + shown < total { page.next = cursor_token(window.stamp, score, row) }
+    page
+}

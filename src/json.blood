@@ -62,8 +62,12 @@ fn line_json(index: Index, query: Query, line: Line, hit: Hit, explain: bool, ra
     output
 }
 
-fn frame_json(query: Query, total: u64, rows: u64, tokens: u64, hits: Vec<str>, explain: bool) -> str {
+fn frame_json(query: Query, total: u64, rows: u64, tokens: u64, hits: Vec<str>, explain: bool, page: PageInfo) -> str {
     let output = "{\"total\":$total"
+    if page.enabled {
+        let next = if page.next == "" { "null" } else { quote(page.next) }
+        output.push(",\"skipped\":${page.skipped},\"next\":$next")
+    }
     if explain {
         output.push(",\"lines\":$rows,\"tokens\":$tokens,\"plan\":${quote(plan(query))}")
     }
@@ -74,5 +78,5 @@ fn frame_json(query: Query, total: u64, rows: u64, tokens: u64, hits: Vec<str>, 
 pub fn result_json(index: Index, query: Query, result: Results, explain: bool) -> str {
     let hits: Vec<str> = []
     for hit in result.hits { hits.push(hit_json(index, query, hit, explain, result.context)) }
-    frame_json(query, result.total, index.lines.len(), index.tokens, hits, explain)
+    frame_json(query, result.total, index.lines.len(), index.tokens, hits, explain, result.page)
 }
