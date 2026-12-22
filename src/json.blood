@@ -44,6 +44,7 @@ fn hit_json(index: Index, query: Query, hit: Hit, explain: bool) -> str {
     let output = "{\"path\":${quote(index.files[line.file])},\"line\":${line.number},\"score\":${hit.score}"
     output.push(",\"start\":${hit.start},\"end\":${hit.stop},\"offset\":${span.left}")
     output.push(",\"bytes\":${line.text.len},\"snippet\":$body")
+    if line.fenced { output.push(",\"fenced\":true") }
     if line.scope != NO_SCOPE { output.push(",\"scope\":${scope_json(index.scopes[line.scope])}") }
     if explain {
         output.push(",\"length\":${line.length},\"proof\":${proof_json(query, hit)}")

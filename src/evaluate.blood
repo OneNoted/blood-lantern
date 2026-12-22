@@ -47,7 +47,7 @@ fn filter_rows(index: Index, clause: Clause, negate: bool) -> Vec<u64> {
     for row in 0..index.lines.len() {
         let line = index.lines[row]
         let keep = if clause.field == "line" { line.number >= clause.lo && line.number <= clause.hi }
-            else if scope_field(clause.field) { scope_match(index, line.scope, clause) }
+            else if scope_field(clause.field) { scope_match(index, line, clause) }
             else { selected[line.file] }
         if keep != negate { rows.push(row << 32) }
     }

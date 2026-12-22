@@ -1,0 +1,34 @@
+namespace lantern
+
+test "release and heading filters use titles, ancestry and active fence state" {
+    let index = Index {}
+    add_file(mut index, "notes.md", history())?
+    assert row_numbers(index, "section:fixed")? == "5,6,7,8,9"
+    assert row_numbers(index, "heading:fixed")? == "5"
+    assert row_numbers(index, "heading:\"patch notes\"")? == "10"
+    assert row_numbers(index, "kind:code")? == "7,8,9"
+    assert row_numbers(index, "kind:heading")? == "0,1,2,4,5,10"
+    assert row_numbers(index, "kind:release")? == "1,4"
+    assert row_numbers(index, "section:changes NOT kind:code NOT kind:heading")? == "3,6,11"
+    assert row_numbers(index, "version:Unreleased")? == "1,2,3"
+    assert row_numbers(index, "version:V2.1.0-rc.3+build.5 section:FIXED door")? == "6"
+    assert row_numbers(index, "version:v2.1.0")? == ""
+    assert row_numbers(index, "version:v9.9.9")? == ""
+    assert row_numbers(index, "access:private OR scope:Fixed")? == ""
+    assert query_error("version:1.9").starts_with("query byte 9:")
+}
+
+test "code predicates can see fenced Markdown before its first title" {
+    let index = Index {}
+    add_file(mut index, "scratch.md", "~~~\nfn hiding() {}\n~~~\n# Fixes\nword\n")?
+    add_file(mut index, "lib.blood", "fn hiding() {}")?
+    assert row_numbers(index, "kind:code")? == "0"
+    assert row_numbers(index, "kind:code def:hiding")? == ""
+    assert row_numbers(index, "kind:fn hiding")? == "3"
+    assert row_numbers(index, "access:private")? == "3"
+    assert row_numbers(index, "section:fix")? == "1,2"
+    assert row_numbers(index, "heading:fix")? == "1"
+    let q = parse_query("kind:code")?
+    let json = result_json(index, q, search(index, q, 10)?, false)
+    assert json.contains("\"fenced\":true")
+}

@@ -25,4 +25,5 @@ run = [
     "python3 tests/update.py",
     "python3 tests/trees.py",
     "python3 tests/symbols.py",
+    "python3 tests/markdown.py",
 ]

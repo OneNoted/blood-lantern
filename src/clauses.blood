@@ -37,7 +37,12 @@ fn make_clause(field: str, arg: Lexeme) -> Clause fails { Problem } {
     if field == "path" || field == "scope" || symbol_field(field) {
         return Clause { field, value: arg.text, at: arg.at }
     }
-    if field == "kind" || field == "access" {
+    if field == "version" {
+        let value = version_key(arg.text)
+        if value.len == 0 { fail syntax(arg.at, "expected a semantic version or Unreleased") }
+        return Clause { field, value, at: arg.at }
+    }
+    if field == "kind" || field == "access" || field == "section" || field == "heading" {
         let value = arg.text.to_lowercase()
         if field == "access" && value != "public" && value != "private" {
             fail syntax(arg.at, "expected public or private")

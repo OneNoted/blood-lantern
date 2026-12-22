@@ -32,16 +32,40 @@ fn symbol_field(field: str) -> bool {
 }
 
 fn scope_field(field: str) -> bool {
-    field == "kind" || field == "scope" || field == "access"
+    field == "kind" || field == "scope" || field == "access" ||
+        field == "heading" || field == "section" || field == "version"
 }
 
-fn scope_match(index: Index, id: u64, clause: Clause) -> bool {
+fn section_match(index: Index, line: Line, clause: Clause) -> bool {
+    let item = index.scopes[line.scope]
+    if clause.field == "version" { return item.version == clause.value }
+    if clause.field == "kind" {
+        return line.number == item.first && (clause.value == "heading" || clause.value == item.kind)
+    }
+    if clause.field == "heading" {
+        return line.number == item.first && item.name.to_lowercase().contains(clause.value)
+    }
+    if clause.field != "section" { return false }
+    let cursor = line.scope
+    while cursor != NO_SCOPE {
+        let owner = index.scopes[cursor]
+        if owner.name.to_lowercase().contains(clause.value) { return true }
+        cursor = owner.parent
+    }
+    false
+}
+
+fn scope_match(index: Index, line: Line, clause: Clause) -> bool {
+    if clause.field == "kind" && clause.value == "code" { return line.fenced }
+    let id = line.scope
     if id == NO_SCOPE { return false }
     let item = index.scopes[id]
+    if item.level > 0 { return section_match(index, line, clause) }
     if clause.field == "kind" { return item.kind == clause.value }
     if clause.field == "access" {
         return item.kind != "namespace" && item.public == (clause.value == "public")
     }
+    if clause.field != "scope" { return false }
     let cursor = id
     while cursor != NO_SCOPE {
         let owner = index.scopes[cursor]
