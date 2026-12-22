@@ -13,10 +13,10 @@ const HELP: str = """
     lantern verify INDEX
     lantern export INDEX OUTPUT.html [--title TITLE] [--query QUERY]
     lantern outline [--json] [--index INDEX] [FILE...]
-    lantern search [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] QUERY [FILE...]
+    lantern search [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX | --collection COLLECTION] QUERY [FILE...]
     lantern session [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] [FILE...]
     lantern concord [--index INDEX] PHRASE [FILE...]
-    lantern count [--index INDEX] QUERY [FILE...]
+    lantern count [--index INDEX | --collection COLLECTION] QUERY [FILE...]
     lantern facets [--limit N] [--json] [--index INDEX] FIELD QUERY [FILE...]
     lantern suggest [--limit N] [--json] [--index INDEX] PREFIX [FILE...]
     lantern plan QUERY
@@ -144,6 +144,7 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
         let opts = search_options(args)?
         if opts.next == args.len() { fail Problem { why: "missing query" } }
         let query = parse_query(args[opts.next])?
+        if opts.collection != "" { return query_collection(args, opts, query)? }
         let index = load_input(opts, args, opts.next + 1)?
         let count = evaluate(index, query)?.rows.len()
         std.sys.Stdio.println("$count")

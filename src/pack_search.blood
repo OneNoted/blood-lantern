@@ -1,0 +1,133 @@
+namespace lantern
+
+struct PrefixLimit {
+    prefix: str
+    at: u64
+    seen: Vec<str> = []
+}
+
+struct Survey {
+    stats: Corpus
+    total: u64 = 0
+    selected: Vec<Pack> = []
+}
+
+fn watch_prefix(mut watches: Vec<PrefixLimit>, raw: str, at: u64) {
+    if !raw.ends_with("*") { return }
+    let prefix = raw[0..raw.len - 1]
+    for watch in watches {
+        if watch.prefix == prefix { return }
+    }
+    watches.push(PrefixLimit { prefix, at })
+}
+
+fn prefix_limits(query: Query) -> Vec<PrefixLimit> {
+    let watches: Vec<PrefixLimit> = []
+    for part in query.clauses {
+        if part.field == "prefix" { watch_prefix(mut watches, "${part.value}*", part.at) }
+        if spacing(part.field) {
+            watch_prefix(mut watches, part.value, part.at)
+            watch_prefix(mut watches, part.right, part.right_at)
+        }
+    }
+    watches
+}
+
+fn note_words(mut watches: Vec<PrefixLimit>, keys: Vec<str>) fails { Problem } {
+    for i in 0..watches.len() {
+        let prefix = watches[i].prefix
+        let first = prefix_start(keys, prefix)
+        for j in first..keys.len() {
+            let word = keys[j]
+            if !word.starts_with(prefix) { break }
+            if watches[i].seen.contains(word) { continue }
+            if watches[i].seen.len() == 128 {
+                fail syntax(watches[i].at, "prefix matches over 128 words, narrow it or use suggest")
+            }
+            watches[i].seen.push(word)
+        }
+    }
+}
+
+fn survey_packs(collection: Collection, query: Query) -> Survey needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let survey = Survey { stats: corpus(query) }
+    let watches = prefix_limits(query)
+    let after = ""
+    for pack in collection.directory.packs {
+        let archive = read_pack(collection, pack, after)?
+        after = archive.paths[pack.files - 1]
+        let index = materialize(archive, false)?
+        if watches.len() != 0 {
+            index.lexicon = vocabulary(index)
+            note_words(mut watches, index.lexicon)?
+        }
+        let matches = evaluate(index, query)?
+        count_terms(mut survey.stats, index, matches)
+        if matches.rows.len() != 0 {
+            survey.total += matches.rows.len()
+            survey.selected.push(pack)
+        }
+    }
+    survey
+}
+
+fn local_winners(index: Index, query: Query, ranking: Ranking, opts: SearchOptions) -> Vec<RankedLine> fails { Problem } {
+    let found = ranked_rows(index, evaluate(index, query)?, ranking, opts.limit)
+    if opts.spans { mark_results(index, query, mut found.hits)? }
+    let winners: Vec<RankedLine> = []
+    for hit in found.hits {
+        let body = if opts.json { hit_json(index, query, hit, opts.explain, opts.context) }
+            else { hit_text(index, query, hit, opts.explain, opts.context) }
+        winners.push(RankedLine { score: hit.score, body })
+    }
+    winners
+}
+
+fn collection_page(query: Query, stats: Corpus, total: u64, winners: Vec<RankedLine>, opts: SearchOptions) -> str {
+    let hits: Vec<str> = []
+    for hit in winners { hits.push(hit.body) }
+    if opts.json { return frame_json(query, total, stats.rows, stats.tokens, hits, opts.explain) }
+    let header = text_header(query, total, hits.len(), stats.rows, stats.tokens, opts.explain)
+    header.push(std.text.join(hits, ""))
+    header
+}
+
+struct PackReply {
+    total: u64
+    body: str
+}
+
+fn search_packs(collection: Collection, query: Query, opts: SearchOptions, count: bool) -> PackReply needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let survey = survey_packs(collection, query)?
+    if count { return PackReply { total: survey.total, body: "${survey.total}" } }
+    let ranking = weights(survey.stats, query)
+    let winners: Vec<RankedLine> = []
+    for pack in survey.selected {
+        let archive = read_pack(collection, pack, "")?
+        let index = materialize(archive, false)?
+        let local = local_winners(index, query, ranking, opts)?
+        winners = merge_top(winners, local, opts.limit)
+    }
+    let body = collection_page(query, survey.stats, survey.total, winners, opts)
+    PackReply { total: survey.total, body }
+}
+
+fn query_collection(args: Vec<str>, opts: SearchOptions, query: Query) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
+    if args.len() != opts.next + 1 { fail Problem { why: "cannot combine --collection with source files" } }
+    let count = args[0] == "count"
+    let path = opts.collection
+    let collection = open_collection(path)?
+    let output = try { search_packs(collection, query, opts, count)? } catch {
+        Problem { why } => {
+            std.sys.Fs.close(collection.handle)?
+            fail Problem { why }
+        },
+        std.sys.IoError { kind, .. } => {
+            std.sys.Fs.close(collection.handle)?
+            fail std.sys.IoError { path, kind }
+        },
+    }
+    std.sys.Fs.close(collection.handle)?
+    std.sys.Stdio.println(output.body)
+    if !count && output.total == 0 { 1u8 } else { 0u8 }
+}
