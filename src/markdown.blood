@@ -1,0 +1,118 @@
+namespace lantern
+
+struct Markdown {
+    current: u64 = NO_SCOPE
+    fence: u8 = 0
+    width: u64 = 0
+    comment: bool = false
+    pending: str = ""
+}
+
+fn end_sections(mut index: Index, mut scan: Markdown, level: u64, last: u64) {
+    while scan.current != NO_SCOPE && index.scopes[scan.current].level >= level {
+        let id = scan.current
+        index.scopes[id].last = last
+        scan.current = index.scopes[id].parent
+    }
+}
+
+fn section(mut index: Index, mut scan: Markdown, level: u64, name: str, row: u64) {
+    let file = index.lines[row].file
+    let first = index.lines[row].number
+    end_sections(mut index, mut scan, level, first - 1)
+    if name.len == 0 || name.len > 512 {
+        index.lines[row].scope = scan.current
+        return
+    }
+    let parent = scan.current
+    let version = release_label(name)
+    let kind = if version.len > 0 { "release" } else { "heading" }
+    let full = name
+    if parent != NO_SCOPE {
+        let owner = index.scopes[parent]
+        if owner.full.len + name.len + 3 <= 1024 { full = "${owner.full} / $name" }
+        if version.len == 0 { version = owner.version }
+    }
+    scan.current = index.scopes.len()
+    index.scopes.push(Scope { file, first, last: first, name, full, kind, parent, level, version })
+    index.lines[row].scope = scan.current
+}
+
+fn run_width(body: str, marker: u8) -> u64 {
+    let i: u64 = 0
+    while i < body.len && body.byte(i) == marker { i += 1 }
+    i
+}
+
+fn fence_line(mut scan: Markdown, body: str) -> bool {
+    if scan.width > 0 {
+        let n = run_width(body, scan.fence)
+        if n >= scan.width && body[n..body.len].trim().len == 0 { scan.width = 0 }
+        return true
+    }
+    if body.len < 3 { return false }
+    let marker = body.byte(0)
+    if marker != 96 && marker != 126 { return false }
+    let n = run_width(body, marker)
+    if n < 3 || (marker == 96 && body[n..body.len].contains("`")) { return false }
+    scan.width = n
+    scan.fence = marker
+    true
+}
+
+fn heading_label(text: str) -> str {
+    let body = text.trim()
+    let stop = body.len
+    while stop > 0 && body.byte(stop - 1) == 35 { stop -= 1 }
+    if stop == 0 { return "" }
+    if stop < body.len && (body.byte(stop - 1) == 32 || body.byte(stop - 1) == 9) {
+        return body[0..stop].trim_end()
+    }
+    body
+}
+
+fn markdown_line(mut index: Index, mut scan: Markdown, raw: str, row: u64, indexed: bool) {
+    if indexed { index.lines[row].scope = scan.current }
+    let previous = scan.pending
+    scan.pending = ""
+    let indent = run_width(raw, 32)
+    let body = if indent > 3 { "" } else { raw[indent..raw.len].trim_end() }
+    if scan.comment || (scan.width == 0 && body.starts_with("<!--")) {
+        scan.comment = !body.contains("-->")
+        return
+    }
+    if fence_line(mut scan, body) {
+        if indexed { index.lines[row].fenced = true }
+        return
+    }
+    if body.len == 0 || body.byte(0) == 9 { return }
+    let marker = body.byte(0)
+    if previous.len > 0 && (marker == 61 || marker == 45) && run_width(body, marker) == body.len {
+        let level = if marker == 61 { 1u64 } else { 2u64 }
+        section(mut index, mut scan, level, previous, row - 1)
+        return
+    }
+    if !indexed { return }
+    if marker == 35 {
+        let level = run_width(body, 35)
+        if level <= 6 && body.len > level && (body.byte(level) == 32 || body.byte(level) == 9) {
+            section(mut index, mut scan, level, heading_label(body[level..body.len]), row)
+        }
+    } else if body.len <= 512 && marker != 62 && !body.starts_with("* ") &&
+        !body.starts_with("- ") && !body.starts_with("+ ") {
+        scan.pending = body
+    }
+}
+
+fn markdown_source(mut index: Index, first: u64, text: str, path: str) fails { Problem } {
+    let cursor = Lines { raw: text }
+    let scan = Markdown {}
+    let row = first
+    while cursor.offset < text.len {
+        let body = next_line(mut cursor, path)?
+        let indexed = row < index.lines.len() && index.lines[row].number == cursor.number
+        markdown_line(mut index, mut scan, body, row, indexed)
+        if indexed { row += 1 }
+    }
+    end_sections(mut index, mut scan, 0, cursor.number)
+}

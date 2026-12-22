@@ -11,6 +11,8 @@ pub struct Scope {
     kind: str
     parent: u64 = NO_SCOPE
     public: bool = false
+    level: u64 = 0
+    version: str = ""
 }
 
 fn symbol_site(mut index: Index, name: str, position: u64) {
@@ -36,7 +38,11 @@ fn symbol_hits(index: Index, name: str, field: str) -> Vec<u64> {
 fn structured_source(mut index: Index, first: u64, text: str) fails { Problem } {
     let file = index.files.len() - 1
     let path = index.files[file]
-    if !path.to_lowercase().ends_with(".blood") { return }
+    let lower = path.to_lowercase()
+    if lower.ends_with(".md") || lower.ends_with(".markdown") || lower.ends_with(".mdx") {
+        return markdown_source(mut index, first, text, path)?
+    }
+    if !lower.ends_with(".blood") { return }
     let cursor = Lines { raw: text }
     let scanner = BloodScan {}
     let row = first

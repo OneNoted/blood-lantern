@@ -9,7 +9,7 @@ struct TreeOptions {
     extensions: Vec<str> = []
 }
 
-const TEXT_TYPES: str = "blood,md,txt,rst,adoc,toml,log,c,h,rs,go,py,js,ts,sh"
+const TEXT_TYPES: str = "blood,md,markdown,mdx,txt,rst,adoc,toml,log,c,h,rs,go,py,js,ts,sh"
 
 fn extensions(text: str) -> Vec<str> fails { Problem } {
     let result: Vec<str> = []

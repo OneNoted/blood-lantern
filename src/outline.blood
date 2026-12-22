@@ -7,7 +7,10 @@ fn scope_label(item: Scope) -> str {
 
 fn scope_json(item: Scope) -> str {
     let value = "{\"kind\":${quote(item.kind)},\"name\":${quote(item.name)},\"qualified\":${quote(item.full)}"
-    value.push(",\"from\":${item.first},\"to\":${item.last},\"public\":${item.public}}")
+    value.push(",\"from\":${item.first},\"to\":${item.last}")
+    if item.level > 0 {
+        value.push(",\"level\":${item.level},\"version\":${quote(item.version)}}")
+    } else { value.push(",\"public\":${item.public}}") }
     value
 }
 
