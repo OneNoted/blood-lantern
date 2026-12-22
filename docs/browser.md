@@ -9,9 +9,22 @@ mise run run -- export yard.lnt yard.html --title 'Bracken Yard' --query 'lamp O
 
 Double-click `yard.html` or open it in a current desktop or mobile browser with JavaScript enabled. The page contains the index, complete sources, styles and query engine. Once you have the HTML you can move it to another machine. It works from a local file and needs no server, runtime installation or connection.
 
-**Anyone with the HTML has every source and stored path in the archive.** Check `sources` before sharing a collection. The initial query only selects the first set of visible matches. It does not remove anything from the file. A generated reader stays on its original snapshot after an update.
+**Anyone with the HTML has every source and stored path in the archive.** Check the selected tree before sharing. For a single index, `sources` lists each stored label. The initial query only selects the first set of visible matches. It does not remove anything from the file. A generated reader stays on its original snapshot after an update.
 
 Run the exporter from this repository's root. It reads the local [reader scripts and styles](../web/layout.html), verifies the saved postings against the embedded text, and creates a new `.html` file. Use a fresh destination for each export. A title can be 1–120 bytes without control characters. An optional single-line query must parse and execute on this index. Without it the reader starts at the first file.
+
+## Open a multi-pack collection
+
+```sh
+mise run run -- collect archive.lnc examples/yard --pack-files 1
+mise run run -- export --collection archive.lnc library.html --title 'Bracken Yard' --query 'section:fixed'
+```
+
+Open `library.html`, press `/` and try `lamp OR "signal box"`. Results span the three packs. Change **File** to **Folder** or **Version** to group across the collection. Open the outline to follow a declaration or heading into the appropriate file. All keyboard controls work across pack boundaries.
+
+The Blood exporter reads and verifies one pack at a time. It streams the complete page into a new destination. A failed export removes its incomplete output during normal error handling. An interrupted process can leave a partial file. Use a fresh path for a retry.
+
+The browser keeps a searchable representation of the **whole** book in memory. The multi-pack reader stores word and symbol positions in typed arrays. Memory also depends on the number of unique words, row objects, matches and query clauses. Try a smaller tree on a memory-constrained device. The exporter caps a multi-pack page at 256 MiB and 8,388,608 symbol sites, in addition to the [collection limits](collections.md).
 
 ## Walk through the results
 
@@ -41,7 +54,7 @@ The list displays 20 hits at a time. Use the arrows beneath it to page through e
 
 ## Inside the file
 
-The document's `snapshot` element contains base64 data. The decoded payload begins with `4c 4e 42 01`, then two length-prefixed UTF-8 strings for the title and initial query, then the length and exact bytes of the [archive](archive.md#binary-layout). The remaining metadata uses the same unsigned varints and strings.
+For a single index, the document's `snapshot` element contains base64 data. The decoded payload begins with `4c 4e 42 01`, then two length-prefixed UTF-8 strings for the title and initial query, then the length and exact bytes of the [archive](archive.md#binary-layout). The remaining metadata uses the same unsigned varints and strings.
 
 - Scopes store the file number, first line, last-line delta, parent reference, combined level and public flag, declaration kind and name. Release titles also store their version. References start at one with zero for no owner.
 - Searchable rows store their enclosing reference shifted left once, plus one for fenced examples.
@@ -49,6 +62,10 @@ The document's `snapshot` element contains base64 data. The decoded payload begi
 
 Each sequence starts with an item count. The final four bytes hold an Adler-32 in little-endian order over all preceding bytes. The browser checks that value, the archive directory and individual source checksums. The exporter caps annotations at 16 MiB and 262144 symbol sites. Base64 and the reader code add to the final size. The complete HTML is read into memory.
 
+In a multi-pack page, each `script.pack` data element holds a separate base64 payload of this form. A final `library` data element starts with `4c 4e 57 01` and repeats the title and initial query. Six unsigned varints give the pack count, file count, source bytes, searchable lines, tokens and symbol sites. A list of each payload's four-byte checksum follows in pack order. The manifest ends with its own little-endian Adler-32. The reader validates sizes, nested checksums, order and totals before showing the book.
+
 ## Recheck an export
 
-`mise run oracle` checks exported archive bytes and refuses to overwrite an existing target. With Node.js 18 or later on the path it also compares browser plans, errors, byte spans, metadata and scores to the Blood engine. An optional Chromium test runs under a non-root account in a disposable profile with background networking disabled. It navigates an exported fixture at desktop and phone widths after deleting its archive and source files.
+`mise run oracle` checks exported archive bytes and refuses to overwrite an existing target. With Node.js 18 or later on the path it also compares browser plans, errors, byte spans, metadata and scores to the Blood engine. An optional Chromium test runs under a non-root account in a disposable profile with background networking disabled. It navigates both export formats at desktop and phone widths after deleting their archives and source files.
+
+Run `mise run bench-reader` with Node.js to collect and export 2,000 disposable timetables, open the result and check queries spanning 200,000 lines. The task measures export time, reader load and query times and Node's peak process memory. With Chromium installed and a non-root account it also opens the actual page, jumps to the final station and checks the first page of a search that matches every line.

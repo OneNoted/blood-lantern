@@ -2,6 +2,7 @@
 
 | Version | Changes |
 | --- | --- |
+| [0.9.0](releases/v0.9.0.md) | Offline books spanning multiple packs with one search and outline |
 | [0.8.0](releases/v0.8.0.md) | Multi-pack collections with global scores and bounded reads |
 | [0.7.0](releases/v0.7.0.md) | Portable offline HTML search and source reader |
 | [0.6.0](releases/v0.6.0.md) | Facets, physical context, byte origins and merged highlights |

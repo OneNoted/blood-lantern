@@ -32,6 +32,14 @@ Count reads each pack once. A ranked search first counts matches and document fr
 
 The CLI holds one pack, query state, bounded prefix sets, a directory and the current winners. Query time includes decoding the stored text and posting lists. A broad search can read most data twice. The output and exit statuses follow ordinary search. `--collection` excludes `--index` and loose file arguments.
 
+## Export a reader
+
+```sh
+mise run run -- export --collection archive.lnc library.html --title 'Bracken Yard' --query 'lamp'
+```
+
+The [reader guide](browser.md#open-a-multi-pack-collection) covers offline use and browser memory. Export checks the full collection one pack at a time. The finished page contains a complete copy of every source.
+
 ## Inspect the container
 
 `packs` reads only the header and directory. Its JSON list gives a byte `offset` and `length` for each index along with counts of files, source bytes, searchable lines and tokens. Extract exactly that byte range to obtain an independent `.lnt` archive. `verify --collection` also opens each pack, checks the ordering of its paths and rebuilds postings from the stored source.

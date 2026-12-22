@@ -28,9 +28,10 @@ Open `book.html` locally. Pick a match to jump to the line, inspect its score an
 mise run run -- collect books.lnc examples/yard --pack-files 1
 mise run run -- packs books.lnc
 mise run run -- search --collection books.lnc --explain 'lamp OR "signal box"'
+mise run run -- export --collection books.lnc books.html --title 'Railway library'
 ```
 
-A [collection](docs/collections.md) combines multiple indexes in one file. Each source stays in a single pack. Search uses the same ranking across the whole tree and opens one pack at a time. Omit `--pack-files 1` for normal use. Run `mise run bench` for a disposable 2,000-file check.
+A [collection](docs/collections.md) combines multiple indexes in one file. Each source stays in a single pack. Search uses the same ranking across the whole tree and opens one pack at a time. Omit `--pack-files 1` for normal use. Open `books.html` for repeated searches across the whole collection. Run `mise run bench` for a disposable 2,000-file check or `mise run bench-reader` to exercise the exported book with Node.js.
 
 ## Search the platform manual
 
@@ -113,4 +114,4 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations. Optional [browser checks](docs/browser.md#recheck-an-export) use Node.js and Chromium when available.
 
-Read the [0.8.0 release notes](docs/releases/v0.8.0.md) or browse [all releases](docs/releases.md).
+Read the [0.9.0 release notes](docs/releases/v0.9.0.md) or browse [all releases](docs/releases.md).
