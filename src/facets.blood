@@ -16,8 +16,15 @@ pub struct Facets {
     values: Vec<Bucket> = []
 }
 
+fn project_name(path: str) -> str {
+    let slash = path.find_from("/", 0) ?? return "."
+    if slash == 0 { return "/" }
+    path[0..slash]
+}
+
 fn file_group(field: str, path: str) -> str {
     if field == "path" { return path }
+    if field == "project" { return project_name(path) }
     if field == "dir" {
         let slash = path.rfind("/") ?? return "."
         if slash == 0 { return "/" }
@@ -63,9 +70,9 @@ fn top_groups(ids: Map<str, u64>, groups: Vec<Bucket>, limit: u64) -> Vec<Bucket
 }
 
 pub fn facets(index: Index, query: Query, field: str, limit: u64) -> Facets fails { Problem } {
-    let file_field = field == "path" || field == "dir" || field == "ext"
+    let file_field = field == "path" || field == "project" || field == "dir" || field == "ext"
     if !file_field && field != "version" && field != "kind" && field != "scope" && field != "access" {
-        fail Problem { why: "expected a facet of path, dir, ext, version, kind, scope or access" }
+        fail Problem { why: "expected a facet of path, project, dir, ext, version, kind, scope or access" }
     }
     if limit < 1 || limit > 100 { fail Problem { why: "expected a result limit of 1..100" } }
     let files: Vec<str> = []

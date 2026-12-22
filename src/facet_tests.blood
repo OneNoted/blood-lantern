@@ -43,3 +43,21 @@ test "facets classify Markdown bodies, fenced code and innermost Blood declarati
     let err = try { let _ = facets(index, q, "color", 1)?; false } catch { Problem { .. } => true }
     assert err
 }
+
+test "project filters use the first directory without conflating siblings or nested paths" {
+    let index = Index {}
+    for path in ["one/src/a.txt", "one/test/b.txt", "one-old/c.txt", "two/one/d.txt", "ONE/a.txt",
+        "notes with spaces/file.txt", "top.txt", "/tmp/entry.txt"] {
+        add_file(mut index, path, "signal")?
+    }
+    assert result(index, "project:one")?.rows.len() == 2
+    assert result(index, "project:ONE")?.rows.len() == 1
+    assert result(index, "project:\"notes with spaces\"")?.rows.len() == 1
+    assert result(index, "project:.")?.rows.len() == 1
+    assert result(index, "project:/")?.rows.len() == 1
+    assert result(index, "NOT project:one")?.rows.len() == 6
+    let report = facets(index, parse_query("*")?, "project", 10)?
+    assert report.distinct == 7 && report.values[0].key == "one" && report.values[0].files == 2
+    let why = try { let _ = parse_query("project:one/src")?; "" } catch { Problem { why } => why }
+    assert why.contains("top-level")
+}

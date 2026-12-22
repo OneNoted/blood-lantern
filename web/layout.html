@@ -38,6 +38,7 @@
       <div class="match-filter">
         <select id="group-by" aria-label="Group results by">
           <option value="path">File</option>
+          <option value="project">Project</option>
           <option value="dir">Folder</option>
           <option value="ext">Extension</option>
           <option value="kind">Kind</option>
@@ -110,6 +111,7 @@
     <dt><code>lamp NOT red</code></dt><dd>Exclude lines containing red</dd>
     <dt><code>rail*</code></dt><dd>Word prefix with at least two characters</dd>
     <dt><code>lamp NEAR/3 blue</code></dt><dd>Up to three words between them in either order. Use BEFORE/3 for ordered pairs.</dd>
+    <dt><code>project:yard</code></dt><dd>Exact first folder, or project:. for root files</dd>
     <dt><code>ext:md line:2..9</code></dt><dd>Filter by file extension and physical line</dd>
     <dt><code>def:train OR ref:train</code></dt><dd>Exact Blood declarations or references</dd>
     <dt><code>version:1.2.0</code></dt><dd>Markdown release, including child sections</dd>

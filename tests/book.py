@@ -62,7 +62,8 @@ def export(folder):
     if which("node"):
         queries = examples() + [initial, "symbol:west", "ref:west", "def:north", "access:private",
                                 "NEAR/3", "line:2..4", "same", "path:notes-11", "lamp NEAR/0 line",
-                                "NOT section:repairs", "section:repairs OR kind:code", "kind:prose"]
+                                "NOT section:repairs", "section:repairs OR kind:code", "kind:prose",
+                                "project:a def:west", "project:z lamp", "NOT project:z", "project:b symbol:west"]
         flat = folder / "flat.lnt"
         flat.write_bytes(encoded(papers))
         expected = pipe("session", "--index", flat, "--json", "--explain", "--spans", "--limit", "7",

@@ -1,8 +1,8 @@
 "use strict"
 
 const LanternQuery = (() => {
-  const fields = new Set("text prefix path ext line symbol def ref kind access scope heading section version".split(" "))
-  const exact = new Set(["path", "scope", "def", "ref", "symbol"])
+  const fields = new Set("text prefix path project ext line symbol def ref kind access scope heading section version".split(" "))
+  const exact = new Set(["path", "project", "scope", "def", "ref", "symbol"])
   const encoder = new TextEncoder()
   const decoder = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true})
 
@@ -112,6 +112,7 @@ const LanternQuery = (() => {
     if (field === "line") return lineClause(text, at)
     if (field === "version") return {field, value: versionLabel(text, at), at}
     if (field === "prefix") return prefix(text, at)
+    if (field === "project" && text !== "/" && text.includes("/")) syntax(at, "expected one top-level directory name")
     if (exact.has(field)) return {field, value: text, at}
     let value = text.toLowerCase()
     if (field === "access" && value !== "public" && value !== "private") syntax(at, "expected public or private")

@@ -37,7 +37,10 @@ fn line_filter(arg: Lexeme) -> Clause fails { Problem } {
 
 fn make_clause(field: str, arg: Lexeme) -> Clause fails { Problem } {
     if arg.text.len == 0 { fail syntax(arg.at, "empty field value") }
-    if field == "path" || field == "scope" || symbol_field(field) {
+    if field == "project" && arg.text.contains("/") && arg.text != "/" {
+        fail syntax(arg.at, "expected one top-level directory name")
+    }
+    if field == "path" || field == "project" || field == "scope" || symbol_field(field) {
         return Clause { field, value: arg.text, at: arg.at }
     }
     if field == "version" {

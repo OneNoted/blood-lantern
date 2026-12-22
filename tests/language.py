@@ -13,6 +13,7 @@ def cases():
     examples = [
         "blue", "blue OR night red", "blue AND red yellow OR red", "NOT (light OR red) AND rail",
         "re* OR prefix:RE", "def:Train OR ref:Train", "scope:trail.Train access:PUBLIC", "text:one-two",
+        "project:MixedCase", 'project:"Notes and books"', "project:.", "project:/", "project:a/b",
         "line:003..04", "ext:.MD", "kind:fn", "heading:\"Fixed Signs\" section:LEVEL version:v3.0.4+nr",
         "version:Unreleased", "version:3.0.0-beta.3+build.004", "red NEAR/01 green", "rail BEFORE/64 stop*",
         "角度 NEAR/0 索引", "雪 NEAR/2 light", "Åre* NEAR/0 信号*", "text:\"AND\" (NOT red) OR *",

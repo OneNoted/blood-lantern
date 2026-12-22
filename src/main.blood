@@ -25,9 +25,9 @@ const HELP: str = """
 
     Words and phrases    lamp   "signal box"   sig*   lamp NEAR/4 box   box BEFORE/4 lamp
     Boolean operators    NOT   AND   OR   ( ... )   *
-    Source filters       path:guide   ext:md   line:2..8   def:tokenize   ref:tokenize
+    Source filters       path:guide   project:yard   ext:md   line:2..8   def:tokenize   ref:tokenize
     Structure            kind:fn   scope:Item   access:public   version:2.4.0   section:Fixed
-    Facet fields         path   dir   ext   scope   kind   access   version
+    Facet fields         path   project   dir   ext   scope   kind   access   version
 
     HTML exports include the complete source and all stored paths.
     """

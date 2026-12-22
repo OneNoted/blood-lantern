@@ -9,6 +9,7 @@ const LanternResults = (() => {
     const file = index.files[line.file]
     const path = file.path
     if (field === "path") return path
+    if (field === "project") return LanternSearch.project(path)
     if (field === "dir") {
       const slash = path.lastIndexOf("/")
       return slash < 0 ? "." : path.slice(0, slash) || "/"

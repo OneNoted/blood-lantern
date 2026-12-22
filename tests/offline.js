@@ -50,6 +50,8 @@
     }
     search("lamp")
     check(get("match-count").textContent === "204", "complete results")
+    change("group-by", "project")
+    check(get("group").options.length === 2 && get("group").options[1].text.startsWith(". · 204"), "root project")
     change("group-by", "ext")
     check(get("group").options.length === 4, "extension buckets")
     change("group", "0")

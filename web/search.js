@@ -132,12 +132,20 @@ const LanternSearch = (language => {
     return false
   }
 
+  function project(path) {
+    const slash = path.indexOf("/")
+    return slash < 0 ? "." : slash === 0 ? "/" : path.slice(0, slash)
+  }
+
   function filter(index, {field, value, lo, hi}) {
     if (field === "all") return () => true
     if (field === "line") return line => line.number >= lo && line.number <= hi
-    if (field === "path" || field === "ext") {
-      const keep = index.files.map(file => field === "path" ? file.path.includes(value)
-        : file.path.toLowerCase().endsWith("." + value))
+    if (field === "path" || field === "ext" || field === "project") {
+      const keep = index.files.map(file => {
+        if (field === "path") return file.path.includes(value)
+        if (field === "project") return project(file.path) === value
+        return file.path.toLowerCase().endsWith("." + value)
+      })
       return line => keep[line.file]
     }
     return line => structural(index, line, field, value)
@@ -299,7 +307,7 @@ const LanternSearch = (language => {
     return {query, hits, explain, marks}
   }
 
-  return {search, vocabulary}
+  return {search, vocabulary, project}
 })(typeof module === "undefined" ? LanternQuery : require("./query.js"))
 
 if (typeof module !== "undefined") module.exports = LanternSearch

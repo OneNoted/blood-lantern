@@ -11,6 +11,7 @@ def classify(hit):
     scope = hit.get("scope", {})
     data = {"path": str(path), "dir": str(path.parent), "ext": path.suffix[1:].lower(),
             "version": scope.get("version"), "scope": scope.get("qualified")}
+    data["project"] = path.parts[0] if len(path.parts) > 1 else "."
     if hit.get("fenced"):
         data["kind"] = "code"
     elif "level" in scope and hit["line"] > scope["from"]:
@@ -64,9 +65,9 @@ if __name__ == "__main__":
             search = lantern("search", "--json", "--index", disk, "--limit", "100", query,
                              expected=1 if query == "absent" else 0)
             rows = json.loads(search)["hits"]
-            for field in ("path", "dir", "ext", "scope", "kind", "version", "access"):
+            for field in ("path", "project", "dir", "ext", "scope", "kind", "version", "access"):
                 report = json.loads(lantern("facets", "--index", disk, "--json", "--limit", str(limit),
                                             field, query))
                 assert report == aggregate(field, rows, limit), (field, query, report)
         invoke("facets", "--index", disk, "unknown", "*", expected=2)
-    print("All seven facets agreed with independent grouping of complete hit sets, including missing and limited groups.")
+    print("All eight facets agreed with independent grouping of complete hit sets, including missing and limited groups.")
