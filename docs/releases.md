@@ -2,6 +2,7 @@
 
 | Version | Changes |
 | --- | --- |
+| [0.11.0](releases/v0.11.0.md) | Incremental collection builds and comparisons of files and query results |
 | [0.10.0](releases/v0.10.0.md) | Project filters, cross-pack grouping, source recovery and selected collections |
 | [0.9.0](releases/v0.9.0.md) | Offline books spanning multiple packs with one search and outline |
 | [0.8.0](releases/v0.8.0.md) | Multi-pack collections with global scores and bounded reads |

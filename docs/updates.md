@@ -1,5 +1,7 @@
 # Updating a collection
 
+These commands edit one index in place. For a multi-pack snapshot use [incremental collection builds and comparisons](changes.md).
+
 ## Scan a directory
 
 ```sh

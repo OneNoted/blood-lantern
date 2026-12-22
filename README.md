@@ -44,6 +44,16 @@ mise run run -- sources --collection manuals.lnc --json
 
 A [project](docs/collections.md#choose-projects) is the first directory of a stored path. The root handbook belongs to `.`. The smaller book keeps the handbook and release notes and leaves the Saturday log behind.
 
+## Refresh a collection and compare results
+
+```sh
+mise run run -- collect refreshed.lnc examples/yard --reuse manuals.lnc
+mise run run -- changes manuals.lnc refreshed.lnc
+mise run run -- changes manuals.lnc refreshed.lnc --query 'lamp OR door' --json
+```
+
+The new snapshot reuses the Markdown segments and adds the Saturday log. Compare [what changed](docs/changes.md) by source bytes or by the matching lines that entered and left the result set.
+
 ## Search the platform manual
 
 ```sh
@@ -125,4 +135,4 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations. Optional [browser checks](docs/browser.md#recheck-an-export) use Node.js and Chromium when available.
 
-Read the [0.10.0 release notes](docs/releases/v0.10.0.md) or browse [all releases](docs/releases.md).
+Read the [0.11.0 release notes](docs/releases/v0.11.0.md) or browse [all releases](docs/releases.md).

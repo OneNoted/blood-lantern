@@ -1,6 +1,6 @@
 # Multi-pack collections
 
-A collection holds a sorted set of [ordinary indexes](archive.md) in one file. Use it for a read-only snapshot of a tree that exceeds the capacity of one index. Keep a single index for interactive sessions and [incremental updates](updates.md).
+A collection holds a sorted set of [ordinary indexes](archive.md) in one file. Use it for a read-only snapshot of a tree that exceeds the capacity of one index. Use [collect with a previous snapshot](changes.md) to reuse unchanged segments. A single index also supports interactive sessions and [in-place updates](updates.md).
 
 ## Collect a directory
 
@@ -72,4 +72,4 @@ The file begins with the eight bytes `4c 4e 43 01 0d 0a 1a 0a`, immediately foll
 
 ## Reproduce the scale check
 
-`mise run bench` uses Python 3 to generate 2,000 disposable station timetables with 100 lines apiece, one million words in total. It checks the stored totals and a ranked proximity search against independently computed locations, highlight ranges, global frequencies and scores. The task reports elapsed times and, on Linux or macOS, the largest child resident set. Timings depend on the machine. Only correctness is asserted.
+`mise run bench` uses Python 3 to generate 2,000 disposable station timetables with 100 lines apiece, one million words in total. It refreshes one edited timetable, checks byte-exact recovery, then verifies stored totals and a ranked proximity search against independently computed locations, highlight ranges, global frequencies and scores. The task reports elapsed times and, on Linux or macOS, the largest child resident set. Timings depend on the machine. Only correctness is asserted.
