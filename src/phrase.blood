@@ -33,10 +33,16 @@ pub fn concord(index: Index, phrase: str) -> Vec<u64> fails { Problem } {
     if phrase.len > 1024 { fail Problem { why: "phrase exceeds 1024 bytes" } }
     let words = tokenize(phrase)
     if words.len() == 0 || words.len() > 32 { fail Problem { why: "expected 1..32 terms" } }
+    let keys: Vec<str> = []
+    for word in words { keys.push(word.key) }
+    phrase_terms(index, keys)
+}
+
+fn phrase_terms(index: Index, keys: Vec<str>) -> Vec<u64> {
     let terms: Vec<u64> = []
     let anchor: u64 = 0
-    for word in words {
-        if index.ids.lookup(word.key) is .Some(id) {
+    for key in keys {
+        if index.ids.lookup(key) is .Some(id) {
             terms.push(id)
             if index.terms[id].positions.len() < index.terms[terms[anchor]].positions.len() {
                 anchor = terms.len() - 1

@@ -2,6 +2,7 @@ namespace lantern
 
 const HELP: str = """
     lantern concord PHRASE FILE...
+    lantern count QUERY FILE...
     lantern plan QUERY
     lantern stats FILE...
     lantern terms TEXT
@@ -65,6 +66,13 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
     }
     if args[0] == "plan" && args.len() == 2 {
         std.sys.Stdio.println(visible(plan(parse_query(args[1])?)))
+        return 0u8
+    }
+    if args[0] == "count" && args.len() >= 3 {
+        let query = parse_query(args[1])?
+        let index = read_files(args, 2)?
+        let count = evaluate(index, query)?.rows.len()
+        std.sys.Stdio.println("$count")
         return 0u8
     }
     if args[0] == "stats" {
