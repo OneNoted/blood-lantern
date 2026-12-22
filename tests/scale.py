@@ -70,7 +70,15 @@ def exercise(folder):
     assert sum(p["lines"] for p in parts) == FILES * LINES
     assert sum(p["bytes"] for p in parts) == source_bytes
     assert len(parts) > 1 and max(p["tokens"] for p in parts) <= 65536
-    found = json.loads(run("search", "--collection", archive, "--json", "--explain",
+    target = "line-19/station-1999.txt"
+    updated = folder / "updated.lnc"
+    changed = (root / target).read_text().replace("train", "coach")
+    (root / target).write_text(changed)
+    summary = run("collect", updated, root, "--reuse", archive)
+    print(summary, flush=True)
+    assert summary.endswith(f"added=0 replaced=1 dropped=0 reused={FILES - 1} encoded={len(changed.encode())}")
+    assert run("show", "--collection", updated, target) == changed.strip()
+    found = json.loads(run("search", "--collection", updated, "--json", "--explain",
                            "--spans", "--limit", str(len(winners)), QUERY))
     check_hits(found, count, winners)
     print(f"{count} matching rows, all {len(winners)} top results and global scores checked.")
