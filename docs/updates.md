@@ -14,7 +14,7 @@ The three [yard files](../examples/yard/handbook.md) have labels relative to the
 
 `show` writes the stored source as supplied, including original line endings and any final newline. It does not interpret the label as a path. Redirect the output to capture a copy. Text with terminal control bytes requires redirection.
 
-The default extensions are `blood,md,txt,rst,adoc,toml,log,c,h,rs,go,py,js,ts,sh`. Use `--ext md,txt` to replace the entire list. Extension checks ignore ASCII case. The scanner skips names beginning with a dot, symbolic links, special files and directories named `build`, `dist`, `target` or `node_modules`. A regular file selected by extension must be readable UTF-8 without NUL. The root must be a directory. Scans are bounded at 24 levels below it, 16384 directory entries including skipped names and 512 selected files.
+The default extensions are `blood,md,markdown,mdx,txt,rst,adoc,toml,log,c,h,rs,go,py,js,ts,sh`. Use `--ext md,txt` to replace the entire list. Extension checks ignore ASCII case. The scanner skips names beginning with a dot, symbolic links, special files and directories named `build`, `dist`, `target` or `node_modules`. A regular file selected by extension must be readable UTF-8 without NUL. The root must be a directory. Scans are bounded at 24 levels below it, 16384 directory entries including skipped names and 512 selected files.
 
 ## Refresh a tree
 

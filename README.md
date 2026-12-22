@@ -46,6 +46,17 @@ mise run run -- sync yard.lnt examples/yard --dry-run
 
 The [update guide](docs/updates.md) covers changed sources, indexing an editor buffer over stdin and optional pruning. Tree scans use sorted, root-relative paths. Only new or changed files are reindexed.
 
+## Navigate code and release notes
+
+```sh
+mise run run -- outline src/index.blood
+mise run run -- search --explain 'def:tokenize access:public' src/index.blood
+mise run run -- search --json 'ref:tokenize kind:fn' src/segment.blood
+mise run run -- search --index yard.lnt 'version:2.4.0 section:fixed door'
+```
+
+The [source guide](docs/structure.md) covers exact Blood identifiers, enclosing declarations, Markdown titles, fenced examples and nested release sections. These fields work with existing snapshots.
+
 ## Find a phrase
 
 ```sh
@@ -64,4 +75,4 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations.
 
-Read the [0.3.0 release notes](docs/releases/v0.3.0.md), [0.2.0 release notes](docs/releases/v0.2.0.md) and [0.1.0 release notes](docs/releases/v0.1.0.md).
+Read the [0.4.0 release notes](docs/releases/v0.4.0.md), [0.3.0 release notes](docs/releases/v0.3.0.md), [0.2.0 release notes](docs/releases/v0.2.0.md) and [0.1.0 release notes](docs/releases/v0.1.0.md).
