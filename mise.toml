@@ -19,4 +19,5 @@ run = "transfusion run --"
 [tasks.oracle]
 run = [
     "python3 tests/concord.py",
+    "python3 tests/ranking.py",
 ]

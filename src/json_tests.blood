@@ -1,0 +1,23 @@
+namespace lantern
+
+test "JSON strings protect byte controls, markup delimiters and quotes without losing Unicode" {
+    let source = "\"queue\"\n\\\x00\t<雪>&"
+    assert quote(source) == "\"\\\"queue\\\"\\u000a\\\\\\u0000\\u0009\\u003c雪\\u003e\\u0026\""
+    assert !quote("</script>").contains("<")
+    assert quote("A\xE2\x80\xA8B") == "\"A\\u2028B\""
+}
+
+test "reports retain raw offsets, expose optional evidence and preserve empty arrays" {
+    let index = Index {}
+    add_file(mut index, "new\tfile", "雪 spark\t& lamp")?
+    let q = parse_query("spark")?
+    let hits = search(index, q, 10)?
+    let json = result_json(index, q, hits, true)
+    assert json.contains("\"path\":\"new\\u0009file\"")
+    assert json.contains("\"start\":4,\"end\":9")
+    assert json.contains("\"snippet\":\"雪 spark\\u0009\\u0026 lamp\"")
+    assert json.contains("\"proof\":[{")
+    assert !result_json(index, q, hits, false).contains("\"proof\"")
+    let empty = result_json(Index {}, q, search(Index {}, q, 10)?, false)
+    assert empty == "{\"total\":0,\"hits\":[]}"
+}

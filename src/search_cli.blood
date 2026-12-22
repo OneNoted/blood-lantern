@@ -3,6 +3,7 @@ namespace lantern
 struct SearchOptions {
     limit: u64 = 10
     explain: bool = false
+    json: bool = false
     next: u64 = 1
 }
 
@@ -26,6 +27,7 @@ fn search_options(args: Vec<str>) -> SearchOptions fails { Problem } {
         opts.next += 1
         if key == "--" { break }
         if key == "--explain" && !opts.explain { opts.explain = true }
+        else if key == "--json" && !opts.json { opts.json = true }
         else if key == "--limit" && !limited {
             if opts.next == args.len() { fail Problem { why: "missing value for --limit" } }
             opts.limit = result_limit(args[opts.next])?
@@ -63,6 +65,7 @@ fn search_files(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails 
     let query = parse_query(args[opts.next])?
     let index = read_files(args, opts.next + 1)?
     let result = search(index, query, opts.limit)?
-    std.sys.Stdio.println(result_text(index, query, result, opts.explain))
+    if opts.json { std.sys.Stdio.println(result_json(index, query, result, opts.explain)) }
+    else { std.sys.Stdio.println(result_text(index, query, result, opts.explain)) }
     if result.total == 0 { 1u8 } else { 0u8 }
 }
