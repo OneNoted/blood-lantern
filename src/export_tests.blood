@@ -27,3 +27,20 @@ test "only base64 transports source text and titles into an inline offline reade
     assert text.contains(bundle_base64(bundle)) && !text.contains("unsafe</b>") && !text.contains("Book </script>")
     assert text.contains("<script>open()</script>")
 }
+
+test "collection export keeps explicit input selection and bounded standalone data slots" {
+    let opts = export_options(["export", "--collection", "shelf.lnc", "notes.html", "--query", "lamp"])?
+    assert opts.collection && opts.archive == "shelf.lnc" && opts.output == "notes.html" && opts.initial == "lamp"
+    assert !export_options(["export", "shelf.lnt", "notes.html"])?.collection
+    for args in [["export", "--collection", "page.html"], ["export", "--collection", "", "a.html"],
+        ["export", "index", "a.html", "--collection", "books"]] {
+        let why = try { let _ = export_options(args)?; "" } catch { Problem { why } => why }
+        assert why != ""
+    }
+    let raw = "</script> & <b>unsafe</b>".bytes()
+    let node = pack_element(raw, false)
+    let manifest = pack_element(raw, true)
+    assert std.text.from_utf8_lossy(node.view_of()).starts_with("<script class=\"pack\"")
+    assert std.text.from_utf8_lossy(manifest.view_of()).starts_with("<script id=\"library\"")
+    assert !std.text.from_utf8_lossy(node.view_of()).contains("unsafe")
+}

@@ -9,16 +9,21 @@ struct WebAssets {
 struct ExportOptions {
     archive: str
     output: str
+    collection: bool = false
     title: str = "Local collection"
     initial: str = ""
 }
 
 fn export_options(args: Vec<str>) -> ExportOptions fails { Problem } {
-    if args.len() < 3 { fail Problem { why: "expected export INDEX OUTPUT.html [--title TITLE] [--query QUERY]" } }
-    let opts = ExportOptions { archive: args[1], output: args[2] }
+    let collection = args.len() > 1 && args[1] == "--collection"
+    let first = if collection { 2u64 } else { 1u64 }
+    if args.len() < first + 2 || args[first] == "" {
+        fail Problem { why: "expected export [--collection] INDEX OUTPUT.html [--title TITLE] [--query QUERY]" }
+    }
+    let opts = ExportOptions { archive: args[first], output: args[first + 1], collection }
     if !opts.output.to_lowercase().ends_with(".html") { fail Problem { why: "expected a new .html file" } }
     let title = false
-    let i: u64 = 3
+    let i = first + 2
     while i < args.len() {
         let flag = args[i]
         if i + 1 == args.len() || args[i+1].trim().len == 0 { fail Problem { why: "missing value for $flag" } }
@@ -39,13 +44,13 @@ fn web_assets() -> WebAssets needs { std.sys.Fs } fails { Problem, std.sys.IoErr
     style.push(read_source("web/results.css")?)
     let body = read_source("web/layout.html")?
     let scripts: Vec<str> = []
-    for name in ["reader", "query", "search", "source", "results", "client"] {
+    for name in ["reader", "query", "book", "search", "source", "results", "client"] {
         scripts.push(read_source("web/$name.js")?)
     }
     WebAssets { style, body, scripts }
 }
 
-fn reader_html(bundle: Bundle, assets: WebAssets) -> std.bytes.Bytes {
+fn reader_head(assets: WebAssets) -> std.bytes.Bytes {
     let html = std.bytes.Bytes.new()
     html.push_str("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n")
     html.push_str("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; ")
@@ -56,9 +61,20 @@ fn reader_html(bundle: Bundle, assets: WebAssets) -> std.bytes.Bytes {
     html.push_str(assets.style)
     html.push_str("</style></head><body>\n")
     html.push_str(assets.body)
+    html
+}
+
+fn reader_html(bundle: Bundle, assets: WebAssets) -> std.bytes.Bytes {
+    let html = reader_head(assets)
     html.push_str("<script id=\"snapshot\" type=\"application/octet-stream\">")
     html.push_str(bundle_base64(bundle))
     html.push_str("</script>\n")
+    html.push_bytes(reader_tail(assets))
+    html
+}
+
+fn reader_tail(assets: WebAssets) -> std.bytes.Bytes {
+    let html = std.bytes.Bytes.new()
     for script in assets.scripts {
         html.push_str("<script>")
         html.push_str(script)
@@ -71,6 +87,7 @@ fn reader_html(bundle: Bundle, assets: WebAssets) -> std.bytes.Bytes {
 fn export_html(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let opts = export_options(args)?
     if std.sys.Fs.exists(opts.output)? { fail Problem { why: "output already exists: ${opts.output}" } }
+    if opts.collection { return export_book(opts, web_assets()?)? }
     let bundle = reader_bundle(archive_input(opts.archive)?, opts.title, opts.initial)?
     let html = reader_html(bundle, web_assets()?)
     create_output(opts.output, html)?

@@ -1,8 +1,19 @@
 "use strict"
 
 try {
-  const data = document.getElementById("snapshot")
-  const index = LanternReader.open(data.textContent)
+  function* payloads() {
+    for (const node of document.querySelectorAll("script.pack")) {
+      const encoded = node.textContent
+      node.textContent = ""
+      node.remove()
+      yield encoded
+    }
+  }
+
+  const library = document.getElementById("library")
+  const data = library || document.getElementById("snapshot")
+  if (!data) throw new Error("Missing snapshot data.")
+  const index = library ? LanternBook.open(data.textContent, payloads()) : LanternReader.open(data.textContent)
   data.remove()
   document.title = index.title + " · Lantern"
   document.getElementById("book-title").textContent = index.title

@@ -245,22 +245,40 @@ const LanternReader = (() => {
     }
   }
 
+  function envelope(encoded, limit, magic) {
+    check(encoded.length < limit, "Snapshot is too large.")
+    const decoded = atob(encoded)
+    check(decoded.length >= 8)
+    const bytes = new Uint8Array(decoded.length)
+    for (let i = 0; i < bytes.length; i++) bytes[i] = decoded.charCodeAt(i)
+    const payload = bytes.subarray(0, bytes.length - 4)
+    const seal = new DataView(bytes.buffer).getUint32(bytes.length - 4, true)
+    check(adler(payload) === seal, "Bundle checksum failed.")
+    const reader = new Reader(payload)
+    reader.magic(magic)
+    return {reader, seal}
+  }
+
+  function manifest(encoded) {
+    const {reader} = envelope(encoded, 4096, "LNW\x01")
+    const title = reader.string(120), initial = reader.string(1024)
+    const count = reader.number(256), files = reader.number(8192), size = reader.number(134217728)
+    const rows = reader.number(2097152), tokens = reader.number(8388608), sites = reader.number(8388608)
+    check(count <= files && rows <= tokens && tokens <= size)
+    const seals = Array.from({length: count}, () => reader.uint())
+    reader.finish()
+    return {title, initial, files, size, rows, tokens, sites, seals}
+  }
+
   function open(encoded) {
-    check(encoded.length < 45000000, "Snapshot is too large.")
-    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
-    check(bytes.length >= 8)
-    const reader = new Reader(bytes)
-    reader.magic("LNB\x01")
-    const sum = adler(bytes.subarray(0, bytes.length - 4))
-    check(sum === new DataView(bytes.buffer).getUint32(bytes.length - 4, true), "Bundle checksum failed.")
+    const {reader, seal} = envelope(encoded, 45000000, "LNB\x01")
     const title = reader.string(120)
     const initial = reader.string(1024)
     const index = openArchive(reader.take(reader.number(archiveLimit)))
     restoreScopes(index, reader)
     restoreSymbols(index, reader)
-    reader.uint()
     reader.finish()
-    return Object.assign(index, {title, initial})
+    return Object.assign(index, {title, initial, seal})
   }
 
   function rowText(index, row) {
@@ -268,7 +286,7 @@ const LanternReader = (() => {
     return utf8.decode(data.subarray(row.origin, row.origin + row.bytes))
   }
 
-  return {open, rowText, sourceLines}
+  return {open, manifest, rowText, sourceLines}
 })()
 
 if (typeof module !== "undefined") module.exports = LanternReader

@@ -1,0 +1,61 @@
+namespace lantern
+
+fn pack_element(data: std.bytes.Bytes, manifest: bool) -> std.bytes.Bytes {
+    let label = if manifest { "id=\"library\"" } else { "class=\"pack\"" }
+    let element = "<script $label type=\"application/octet-stream\">".bytes()
+    element.push_str(std.enc.base64_encode(data.view_of()))
+    element.push_str("</script>\n")
+    element
+}
+
+fn write_element(handle: std.os.Fd, data: std.bytes.Bytes, offset: u64) -> u64 needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    if offset + data.len() > PACK_BYTES { fail Problem { why: "collection HTML exceeds 256 MiB" } }
+    std.sys.Fs.write_all(handle, data.view_of())?
+    offset + data.len()
+}
+
+fn write_book(collection: Collection, handle: std.os.Fd, mut book: Book, assets: WebAssets) -> u64 needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let size = write_element(handle, reader_head(assets), 0)?
+    for pack in collection.directory.packs {
+        let data = at_offset(collection.handle, pack.offset, pack.length)?
+        let payload = book_pack(mut book, pack, data)?
+        size = write_element(handle, pack_element(payload.data, false), size)?
+    }
+    let manifest = book_manifest(book, collection.directory)?
+    size = write_element(handle, pack_element(manifest, true), size)?
+    write_element(handle, reader_tail(assets), size)?
+}
+
+fn export_book(opts: ExportOptions, assets: WebAssets) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let book = begin_book(opts.title, opts.initial)?
+    let collection = open_collection(opts.archive)?
+    let path = opts.output
+    let handle = try { std.sys.Fs.open(path, .CreateNew)? } catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Fs.close(collection.handle)?
+            fail std.sys.IoError { path, kind }
+        },
+    }
+    let size = try {
+        let written = write_book(collection, handle, mut book, assets)?
+        std.sys.Fs.sync(handle)?
+        written
+    } catch {
+        Problem { why } => {
+            std.sys.Fs.close(handle)?
+            std.sys.Fs.close(collection.handle)?
+            std.sys.Fs.remove(path)?
+            fail Problem { why }
+        },
+        std.sys.IoError { kind, .. } => {
+            std.sys.Fs.close(handle)?
+            std.sys.Fs.close(collection.handle)?
+            std.sys.Fs.remove(path)?
+            fail std.sys.IoError { path, kind }
+        },
+    }
+    std.sys.Fs.close(handle)?
+    std.sys.Fs.close(collection.handle)?
+    let d = collection.directory
+    "exported packs=${d.packs.len()} files=${d.files} lines=${d.rows} tokens=${d.tokens} bytes=$size"
+}

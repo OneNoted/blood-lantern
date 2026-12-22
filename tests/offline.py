@@ -8,7 +8,7 @@ from support import ROOT, lantern
 
 
 def browse(chromium, root, page, width):
-    profile = root / f"profile-{width}"
+    profile = root / f"profile-{page.stem}-{width}"
     profile.mkdir()
     variables = {**environ, "HOME": str(profile), "XDG_CACHE_HOME": str(profile / "cache"),
                  "XDG_CONFIG_HOME": str(profile / "config")}
@@ -33,13 +33,19 @@ def run(chromium, root):
     page = root / "read.html"
     lantern("scan", disk, tree)
     lantern("export", disk, page, "--title", "Morning run", "--query", "def:lamp")
+    collection = root / "library.lnc"
+    multi = root / "packed.html"
+    lantern("collect", collection, tree, "--pack-files", "1")
+    lantern("export", "--collection", collection, multi, "--title", "Morning run", "--query", "def:lamp")
     probe = (ROOT / "tests" / "offline.js").read_text()
-    page.write_text(page.read_text().replace("</body>", f"<script>{probe}</script></body>"))
+    collection.unlink()
     disk.unlink()
     for path in tree.iterdir():
         path.unlink()
-    for width in (1200, 390):
-        browse(chromium, root, page, width)
+    for current in [page, multi]:
+        current.write_text(current.read_text().replace("</body>", f"<script>{probe}</script></body>"))
+        for width in (1200, 390):
+            browse(chromium, root, current, width)
 
 
 if __name__ == "__main__":
@@ -47,6 +53,6 @@ if __name__ == "__main__":
     if chromium and geteuid() != 0:
         with TemporaryDirectory(dir=ROOT) as folder:
             run(chromium, Path(folder))
-        print("Chromium exercised offline queries, score details, facets, keyboard selection and desktop and phone layouts.")
+        print("Chromium exercised both exports, queries, score details, facets and keyboard selection on desktop and phone layouts.")
     else:
         print("Skipping the optional browser run, which needs Chromium and an unprivileged user.")

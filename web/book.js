@@ -121,7 +121,23 @@ const LanternBook = ((reader, language) => {
     return index
   }
 
-  return {combine}
+  function open(encoded, payloads) {
+    const meta = reader.manifest(encoded)
+    function* verified() {
+      let i = 0
+      for (const payload of payloads) {
+        check(i < meta.seals.length, "Unexpected extra pack.")
+        const part = reader.open(payload)
+        check(part.seal === meta.seals[i++] && part.title === meta.title && part.initial === meta.initial,
+              "Pack does not match the manifest.")
+        yield part
+      }
+      check(i === meta.seals.length, "Missing pack.")
+    }
+    return combine(meta, verified())
+  }
+
+  return {combine, open}
 })(typeof module === "undefined" ? LanternReader : require("./reader.js"),
    typeof module === "undefined" ? LanternQuery : require("./query.js"))
 
