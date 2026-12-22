@@ -1,0 +1,67 @@
+namespace lantern
+
+fn fact_json(clause: Clause, fact: Fact, df: u64) -> str {
+    let out = "{\"name\":${quote(describe(clause))},\"at\":${clause.at + 1},\"present\":${fact.present}"
+    if scoring_field(clause.field) {
+        out.push(",\"tf\":${fact.tf},\"df\":$df")
+        if fact.present { out.push(",\"start\":${fact.start},\"end\":${fact.stop}") }
+    }
+    out.push(",\"points\":${fact.points}}")
+    out
+}
+
+fn step_json(op: Op, result: bool) -> str {
+    let step = "{\"op\":${quote(op.name)}"
+    if op.name == "leaf" { step.push(",\"clause\":${op.clause}") }
+    else {
+        step.push(",\"left\":${op.left}")
+        if op.name != "NOT" { step.push(",\"right\":${op.right}") }
+    }
+    step.push(",\"value\":$result}")
+    step
+}
+
+fn decision_json(index: Index, query: Query, note: Decision, stats: Corpus, total: u64) -> str {
+    let facts: Vec<str> = []
+    let steps: Vec<str> = []
+    for i in 0..note.facts.len() { facts.push(fact_json(query.clauses[i], note.facts[i], stats.df[i])) }
+    for i in 0..note.ops.len() { steps.push(step_json(query.ops[i], note.ops[i])) }
+    let source = line_json(index, query, note.line, note.hit, true, 0)
+    let out = "{\"status\":${quote(note.status)},\"total\":$total,\"lines\":${stats.rows},\"tokens\":${stats.tokens}"
+    out.push(",\"plan\":${quote(plan(query))},\"source\":$source")
+    out.push(",\"clauses\":[${std.text.join(facts, ",")}],\"steps\":[${std.text.join(steps, ",")}]}")
+    out
+}
+
+fn fact_text(clause: Clause, fact: Fact, df: u64) -> str {
+    let text = "${visible(describe(clause))}  byte=${clause.at + 1}"
+    if scoring_field(clause.field) {
+        text.push(" tf=${fact.tf} df=$df")
+        if fact.present { text.push(" column=${fact.start + 1}") }
+        text.push(" points=${fact.points}")
+    }
+    text
+}
+
+fn decision_text(index: Index, query: Query, note: Decision, stats: Corpus, total: u64) -> str {
+    let line = note.line
+    let result = "${visible(index.files[line.file])}:${line.number}  ${note.status}  score=${note.hit.score}"
+    result.push("  matches=$total lines=${stats.rows} tokens=${stats.tokens}")
+    result.push("\n${highlight(line.text, note.hit)}")
+    if note.status == "unindexed" {
+        result.push("\nno searchable words on this line")
+        return result
+    }
+    if line.scope != NO_SCOPE { result.push("\n${scope_label(index.scopes[line.scope])}") }
+    result.push("\n${visible(plan(query))}")
+    for i in 0..note.ops.len() {
+        let op = query.ops[i]
+        result.push("\n  #$i ${note.ops[i]}  ")
+        if op.name == "leaf" {
+            let item = op.clause
+            result.push(fact_text(query.clauses[item], note.facts[item], stats.df[item]))
+        } else if op.name == "NOT" { result.push("NOT #${op.left}") }
+        else { result.push("#${op.left} ${op.name} #${op.right}") }
+    }
+    result
+}

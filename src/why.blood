@@ -1,0 +1,65 @@
+namespace lantern
+
+struct WhyRequest {
+    query: Query
+    target: Target
+}
+
+fn why_request(args: Vec<str>, opts: SearchOptions) -> WhyRequest fails { Problem } {
+    if args.len() != opts.next + 3 || args[opts.next + 1] == "" {
+        fail Problem { why: "expected a query, source label and physical line" }
+    }
+    let query = parse_query(args[opts.next])?
+    let path = args[opts.next + 1]
+    let line = try { line_number(args[opts.next + 2], 0)? } catch {
+        Problem { .. } => fail Problem { why: "expected a positive physical line number up to $COLLECTION_LIMIT" },
+    }
+    WhyRequest { query, target: Target { path, line } }
+}
+
+fn why_report(index: Index, req: WhyRequest, matches: Evaluation, stats: Corpus, total: u64, json: bool) -> str fails { Problem } {
+    let note = explain_line(index, req.query, matches, stats, req.target)?
+    if json { decision_json(index, req.query, note, stats, total) }
+    else { decision_text(index, req.query, note, stats, total) }
+}
+
+fn why_index(index: Index, req: WhyRequest, json: bool) -> str fails { Problem } {
+    let matches = evaluate(index, req.query)?
+    let stats = corpus(req.query)
+    count_terms(mut stats, index, matches)
+    why_report(index, req, matches, stats, matches.rows.len(), json)?
+}
+
+fn why_pack(collection: Collection, req: WhyRequest, json: bool) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let groups = FacetTable {}
+    let survey = survey_packs(collection, req.query, req.target.path, mut groups)?
+    let pack = survey.target ?? fail Problem { why: "unknown source: ${req.target.path}" }
+    let archive = read_pack(collection, pack, "")?
+    let index = materialize(archive, false)?
+    let matches = evaluate(index, req.query)?
+    why_report(index, req, matches, survey.stats, survey.total, json)?
+}
+
+fn why_source(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let opts = search_options(args)?
+    let req = why_request(args, opts)?
+    if opts.collection == "" {
+        let index = if opts.archive == "" { read_files([req.target.path], 0)? }
+            else { materialize(read_archive(opts.archive)?, false)? }
+        return why_index(index, req, opts.json)?
+    }
+    let path = opts.collection
+    let collection = open_collection(path)?
+    let report = try { why_pack(collection, req, opts.json)? } catch {
+        Problem { why } => {
+            std.sys.Fs.close(collection.handle)?
+            fail Problem { why }
+        },
+        std.sys.IoError { kind, .. } => {
+            std.sys.Fs.close(collection.handle)?
+            fail std.sys.IoError { path, kind }
+        },
+    }
+    std.sys.Fs.close(collection.handle)?
+    report
+}

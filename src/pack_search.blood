@@ -10,6 +10,7 @@ struct Survey {
     stats: Corpus
     total: u64 = 0
     selected: Vec<Pack> = []
+    target: Option<Pack> = .None
 }
 
 fn watch_prefix(mut watches: Vec<PrefixLimit>, raw: str, at: u64) {
@@ -49,13 +50,14 @@ fn note_words(mut watches: Vec<PrefixLimit>, keys: Vec<str>) fails { Problem } {
     }
 }
 
-fn survey_packs(collection: Collection, query: Query, mut groups: FacetTable) -> Survey needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn survey_packs(collection: Collection, query: Query, label: str, mut groups: FacetTable) -> Survey needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let survey = Survey { stats: corpus(query) }
     let watches = prefix_limits(query)
     let after = ""
     for pack in collection.directory.packs {
         let archive = read_pack(collection, pack, after)?
         after = archive.paths[pack.files - 1]
+        if label != "" && archive.paths.contains(label) { survey.target = .Some { value: pack } }
         let index = materialize(archive, false)?
         if watches.len() != 0 {
             index.lexicon = vocabulary(index)
@@ -99,7 +101,7 @@ struct PackReply {
 }
 
 fn search_packs(collection: Collection, query: Query, opts: SearchOptions, count: bool, mut groups: FacetTable) -> PackReply needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
-    let survey = survey_packs(collection, query, mut groups)?
+    let survey = survey_packs(collection, query, "", mut groups)?
     if groups.field != "" {
         let report = finish_facets(groups, opts.limit)
         return PackReply { total: survey.total, body: facet_report(report, opts.json) }

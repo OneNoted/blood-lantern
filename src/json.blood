@@ -41,7 +41,10 @@ fn proof_json(query: Query, hit: Hit) -> str {
 }
 
 fn hit_json(index: Index, query: Query, hit: Hit, explain: bool, radius: u64) -> str {
-    let line = index.lines[hit.row]
+    line_json(index, query, index.lines[hit.row], hit, explain, radius)
+}
+
+fn line_json(index: Index, query: Query, line: Line, hit: Hit, explain: bool, radius: u64) -> str {
     let span = excerpt(line.text, hit)
     let body = quote(line.text[span.left..span.right])
     let output = "{\"path\":${quote(index.files[line.file])},\"line\":${line.number},\"score\":${hit.score}"

@@ -21,6 +21,7 @@ const HELP: str = """
     lantern count [--index INDEX | --collection COLLECTION] QUERY [FILE...]
     lantern facets [--limit N] [--json] [--index INDEX | --collection COLLECTION] FIELD QUERY [FILE...]
     lantern suggest [--limit N] [--json] [--index INDEX] PREFIX [FILE...]
+    lantern why [--json] [--index INDEX | --collection COLLECTION] QUERY PATH LINE
     lantern plan QUERY
     lantern stats [--index INDEX] [FILE...]
     lantern terms TEXT
@@ -130,6 +131,10 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
         let opts = search_options(args)?
         let index = load_input(opts, args, opts.next)?
         std.sys.Stdio.println(outline(index, opts.json))
+        return 0u8
+    }
+    if args[0] == "why" {
+        std.sys.Stdio.println(why_source(args)?)
         return 0u8
     }
     if args[0] == "facets" { return facet_files(args)? }
