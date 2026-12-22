@@ -13,7 +13,7 @@ const HELP: str = """
     lantern sources [--collection] INDEX [--project NAME] [--json]
     lantern show [--collection] INDEX LABEL
     lantern verify INDEX
-    lantern export [--collection] INDEX OUTPUT.html [--title TITLE] [--query QUERY]
+    lantern export [--collection] INDEX OUTPUT.html [--title TITLE] [--query QUERY] [--group FIELD]
     lantern outline [--json] [--index INDEX] [FILE...]
     lantern search [--limit N] [--page first|CURSOR] [--context N] [--spans] [--explain] [--json] [--index INDEX | --collection COLLECTION] QUERY [FILE...]
     lantern session [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] [FILE...]

@@ -4,6 +4,7 @@ struct WebAssets {
     style: str
     body: str
     scripts: Vec<str>
+    group: str = "path"
 }
 
 struct ExportOptions {
@@ -12,17 +13,19 @@ struct ExportOptions {
     collection: bool = false
     title: str = "Local collection"
     initial: str = ""
+    group: str = "path"
 }
 
 fn export_options(args: Vec<str>) -> ExportOptions fails { Problem } {
     let collection = args.len() > 1 && args[1] == "--collection"
     let first = if collection { 2u64 } else { 1u64 }
     if args.len() < first + 2 || args[first] == "" {
-        fail Problem { why: "expected export [--collection] INDEX OUTPUT.html [--title TITLE] [--query QUERY]" }
+        fail Problem { why: "expected export [--collection] INDEX OUTPUT.html [--title TITLE] [--query QUERY] [--group FIELD]" }
     }
     let opts = ExportOptions { archive: args[first], output: args[first + 1], collection }
     if !opts.output.to_lowercase().ends_with(".html") { fail Problem { why: "expected a new .html file" } }
     let title = false
+    let grouped = false
     let i = first + 2
     while i < args.len() {
         let flag = args[i]
@@ -30,6 +33,9 @@ fn export_options(args: Vec<str>) -> ExportOptions fails { Problem } {
         if flag == "--title" && !title {
             opts.title = args[i+1].clone()
             title = true
+        } else if flag == "--group" && !grouped {
+            opts.group = start_facets(args[i+1])?.field
+            grouped = true
         } else if flag == "--query" && opts.initial == "" {
             opts.initial = args[i+1].clone()
             if opts.initial.contains("\n") || opts.initial.contains("\r") { fail Problem { why: "expected one query line" } }
@@ -39,7 +45,7 @@ fn export_options(args: Vec<str>) -> ExportOptions fails { Problem } {
     opts
 }
 
-fn web_assets() -> WebAssets needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn web_assets(group: str) -> WebAssets needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let style = read_source("web/style.css")?
     style.push(read_source("web/results.css")?)
     let body = read_source("web/layout.html")?
@@ -47,7 +53,7 @@ fn web_assets() -> WebAssets needs { std.sys.Fs } fails { Problem, std.sys.IoErr
     for name in ["reader", "query", "book", "search", "source", "results", "client"] {
         scripts.push(read_source("web/$name.js")?)
     }
-    WebAssets { style, body, scripts }
+    WebAssets { style, body, scripts, group }
 }
 
 fn reader_head(assets: WebAssets) -> std.bytes.Bytes {
@@ -59,7 +65,7 @@ fn reader_head(assets: WebAssets) -> std.bytes.Bytes {
     html.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
     html.push_str("<title>Lantern</title><style>")
     html.push_str(assets.style)
-    html.push_str("</style></head><body>\n")
+    html.push_str("</style></head><body data-group=\"${assets.group}\">\n")
     html.push_str(assets.body)
     html
 }
@@ -87,9 +93,10 @@ fn reader_tail(assets: WebAssets) -> std.bytes.Bytes {
 fn export_html(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let opts = export_options(args)?
     if std.sys.Fs.exists(opts.output)? { fail Problem { why: "output already exists: ${opts.output}" } }
-    if opts.collection { return export_book(opts, web_assets()?)? }
+    let assets = web_assets(opts.group)?
+    if opts.collection { return export_book(opts, assets)? }
     let bundle = reader_bundle(archive_input(opts.archive)?, opts.title, opts.initial)?
-    let html = reader_html(bundle, web_assets()?)
+    let html = reader_html(bundle, assets)
     create_output(opts.output, html)?
     "exported files=${bundle.files} lines=${bundle.rows} tokens=${bundle.words} bytes=${html.len()}"
 }

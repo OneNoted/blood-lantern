@@ -10,6 +10,10 @@
     check("match-count", "40,000")
     check("file-path", "line-00/station-0000.txt")
     check("result-count", "40,000 lines in 2,000 files")
+    get("group-filter").value = "station-1999"
+    get("group-filter").dispatchEvent(new Event("input", {bubbles: true}))
+    check("result-count", "20 lines in 1 file")
+    check("file-path", "line-19/station-1999.txt")
     get("query").value = '"train 1999" AND line:100'
     get("find").requestSubmit()
     check("match-count", "1")

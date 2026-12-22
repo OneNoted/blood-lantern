@@ -141,10 +141,12 @@ const LanternResults = (() => {
     const tab = get("matches-tab")
     const group = get("group")
     const dimension = get("group-by")
+    dimension.value = document.body.dataset.group || "path"
+    const filter = get("group-filter")
     const order = get("order")
     const error = get("query-error")
     const guide = get("guide")
-    let result, chosen = -1, start = 0, subset = [], buckets = []
+    let result, chosen = -1, start = 0, subset = [], buckets = [], visible = [], keys = null
 
     source.onInspect((file, line, expand) => {
       if (!result) return []
@@ -191,7 +193,9 @@ const LanternResults = (() => {
       })
       if (!entries.length) {
         const box = element("div", "empty", "")
-        box.append(element("h3", "", "No matching lines"), element("p", "", "Try a shorter phrase or clear a filter."))
+        const limited = result.hits.length > 0
+        box.append(element("h3", "", limited ? "No matching groups" : "No matching lines"),
+                   element("p", "", limited ? "Clear the group filter to see every match." : "Try a shorter phrase or clear a filter."))
         const help = element("button", "small", "See query examples")
         help.addEventListener("click", () => guide.showModal())
         box.append(help)
@@ -202,9 +206,6 @@ const LanternResults = (() => {
       get("older").disabled = start === 0
       get("newer").disabled = end >= subset.length
       get("page-counter").textContent = end ? number(start + 1) + "–" + number(end) + " of " + number(subset.length) : "0 lines"
-      const files = new Set(subset.map(hit => index.rows[hit.row].file))
-      get("result-count").textContent = number(subset.length) + (subset.length === 1 ? " line" : " lines") +
-        " in " + number(files.size) + (files.size === 1 ? " file" : " files")
     }
 
     function page(position) {
@@ -217,27 +218,47 @@ const LanternResults = (() => {
     }
 
     function apply() {
-      const bucket = buckets[Number(group.value)]
-      subset = bucket ? result.hits.filter(hit => facet(index, index.rows[hit.row], dimension.value) === bucket.key)
+      const bucket = visible[Number(group.value)]
+      const selected = bucket ? new Set([bucket.key]) : keys
+      subset = selected ? result.hits.filter(hit => selected.has(facet(index, index.rows[hit.row], dimension.value)))
         : result.hits.slice()
       if (order.value === "location") subset.sort((a, b) => a.row - b.row)
+      const files = new Set()
+      for (const hit of subset) files.add(index.rows[hit.row].file)
+      get("result-count").textContent = number(subset.length) + (subset.length === 1 ? " line" : " lines") +
+        " in " + number(files.size) + (files.size === 1 ? " file" : " files")
       page(0)
     }
 
-    function regroup() {
-      buckets = groups(index, result.hits, dimension.value)
-      const entries = [new Option("All groups (" + number(buckets.length) + ")", "-1")]
-      for (const [i, item] of buckets.slice(0, 512).entries()) {
+    function filterGroups() {
+      const phrase = filter.value.toLowerCase()
+      visible = phrase ? buckets.filter(item => (item.key || "Unclassified").toLowerCase().includes(phrase)) : buckets
+      if (phrase) {
+        const exact = visible.findIndex(item => item.key === filter.value)
+        if (exact > 0) visible.unshift(visible.splice(exact, 1)[0])
+      }
+      keys = phrase ? new Set(visible.map(item => item.key)) : null
+      const label = phrase ? "Matching groups" : "All groups"
+      const entries = [new Option(label + " (" + number(visible.length) + ")", "-1")]
+      for (const [i, item] of visible.slice(0, 512).entries()) {
         entries.push(new Option((item.key || "Unclassified") + " · " + number(item.count), String(i)))
       }
-      if (buckets.length > 512) {
-        const more = new Option("Narrow the search for more groups")
+      if (visible.length > 512) {
+        const more = new Option("Filter names to reach " + number(visible.length - 512) + " more")
         more.disabled = true
         entries.push(more)
       }
       group.replaceChildren(...entries)
-      group.disabled = buckets.length === 0
+      group.disabled = visible.length === 0
       apply()
+    }
+
+    function regroup() {
+      buckets = groups(index, result.hits, dimension.value)
+      filter.hidden = buckets.length <= 32
+      filter.placeholder = "Filter " + number(buckets.length) + " group names"
+      filter.value = ""
+      filterGroups()
     }
 
     function clear() {
@@ -249,6 +270,8 @@ const LanternResults = (() => {
       chosen = -1
       subset = []
       buckets = []
+      visible = []
+      keys = null
       list.replaceChildren()
       source.switchList("files", false)
       if (source.state.file) source.open(source.state.file.id, source.state.line)
@@ -287,6 +310,17 @@ const LanternResults = (() => {
     order.addEventListener("change", apply)
     dimension.addEventListener("change", regroup)
     group.addEventListener("change", apply)
+    filter.addEventListener("input", filterGroups)
+    filter.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        filter.value = ""
+        filterGroups()
+      } else if (event.key === "Enter" && subset.length) {
+        event.preventDefault()
+        select(0, true)
+      }
+    })
     get("older").addEventListener("click", () => page(Math.max(0, start - pageSize)))
     get("newer").addEventListener("click", () => page(start + pageSize))
     get("find").addEventListener("submit", event => {

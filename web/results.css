@@ -26,10 +26,11 @@ kbd { border: 1px solid #c8d3c9; border-bottom-width: 2px; padding: 3px 6px; bor
 #workspace.searching { grid-template-columns: clamp(350px, 34vw, 504px) minmax(0, 1fr) }
 #match-count { font: 12px var(--mono); background: var(--selected); padding: 2px 6px; border-radius: 4px; color: #1d5d4c }
 .match-filter { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 16px 16px 0 }
-select {
+select, #group-filter {
   min-width: 0; background: var(--paper); border: 1px solid #c6d2cb; font-size: 13px;
   border-radius: 6px; padding: 7px 9px; color: var(--ink); cursor: pointer;
 }
+#group-filter { grid-column: 1 / -1; cursor: text; width: 100% }
 .result-meta, .hit-header, .hit-footer, #guide header { display: flex; align-items: center; justify-content: space-between; gap: 12px }
 .result-meta { margin: 9px 16px 8px; min-height: 32px; color: var(--soft); font-size: 13px }
 #order { font-weight: 550; background: transparent; padding: 4px 0; border-color: transparent; color: var(--accent) }
@@ -106,7 +107,7 @@ select {
   #find { gap: 8px }
   .query-box { padding-left: 10px; gap: 7px }
   .query-box svg, .query-box kbd { display: none }
-  #query { font-size: 16px }
+  #query, #group-filter { font-size: 16px }
   #submit-query { padding-inline: 10px }
   .source-header { padding-inline: 12px; gap: 10px }
   .source-title { gap: 8px }

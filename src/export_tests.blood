@@ -44,3 +44,23 @@ test "collection export keeps explicit input selection and bounded standalone da
     assert std.text.from_utf8_lossy(manifest.view_of()).starts_with("<script id=\"library\"")
     assert !std.text.from_utf8_lossy(node.view_of()).contains("unsafe")
 }
+
+test "the reader can start on any supported facet without exposing free text in HTML" {
+    let defaults = export_options(["export", "a.lnt", "a.html"])?
+    assert defaults.group == "path"
+    for field in ["path", "project", "dir", "ext", "version", "kind", "scope", "access"] {
+        let options = export_options(["export", "--collection", "shelf", "a.html", "--group", field, "--query", "lamp"])?
+        assert options.group == field && options.initial == "lamp"
+        let assets = WebAssets { body: "", style: "", scripts: [], group: field }
+        let bytes = reader_head(assets)
+        assert std.text.from_utf8_lossy(bytes.view_of()).contains("<body data-group=\"$field\">")
+    }
+    for args in [
+        ["export", "x", "x.html", "--group"], ["export", "x", "x.html", "--group", "unknown"],
+        ["export", "x", "x.html", "--group", "path", "--group", "project"],
+        ["export", "x", "x.html", "--group", "path\"><b>"],
+    ] {
+        let rejected = try { let _ = export_options(args)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+}
