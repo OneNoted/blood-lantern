@@ -65,6 +65,15 @@ mise run run -- plan '(key OR lamp) path:platform'
 
 The first search ranks the line containing both clues highest and shows which words contributed points. Use `--limit` to choose 1–100 results, default 10. The [search reference](docs/search.md) explains Boolean operators, filters, integer BM25 weights and JSON offsets.
 
+## Inspect an omitted match
+
+```sh
+mise run run -- why 'lamp NOT night' examples/platform.txt 4
+mise run run -- search --page first --limit 1 lamp examples/platform.txt
+```
+
+Line four contains both `lamp` and `night`. The [line trace](docs/results.md#explain-a-specific-line) shows the effect of `NOT` and why neither term earns points here. For a longer list, [resume a ranked search](docs/results.md#page-through-the-ranking) with the returned cursor.
+
 ## Find nearby words
 
 ```sh
@@ -135,4 +144,4 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations. Optional [browser checks](docs/browser.md#recheck-an-export) use Node.js and Chromium when available.
 
-Read the [0.11.0 release notes](docs/releases/v0.11.0.md) or browse [all releases](docs/releases.md).
+Read the [0.12.0 release notes](docs/releases/v0.12.0.md) or browse [all releases](docs/releases.md).
