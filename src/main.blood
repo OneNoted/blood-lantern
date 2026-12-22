@@ -2,7 +2,7 @@ namespace lantern
 
 const HELP: str = """
     lantern build INDEX FILE...
-    lantern collect COLLECTION ROOT [--ext LIST] [--pack-files N] [--dry-run]
+    lantern collect COLLECTION ROOT [--reuse PREVIOUS] [--ext LIST] [--pack-files N] [--dry-run]
     lantern subset INPUT OUTPUT [--project NAME]... [--ext LIST] [--pack-files N] [--dry-run]
     lantern packs COLLECTION [--json]
     lantern verify --collection COLLECTION

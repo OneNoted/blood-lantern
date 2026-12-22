@@ -38,6 +38,7 @@ struct CollectionJob {
     limit: u64 = 128
     dry: bool = false
     names: Vec<str> = []
+    reuse: str = ""
     selection: Option<Selection> = .None
 }
 
@@ -59,8 +60,11 @@ fn append_pack_file(mut writer: PackWriter, incoming: Segment) needs { std.sys.F
 fn stream_collection(job: CollectionJob, sink: Option<std.os.Fd>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let writer = PackWriter { limit: job.limit, sink }
     emit_bytes(sink, COLLECTION_MAGIC.bytes())?
+    let changes = ""
     if job.selection is .Some(filter) {
         copy_selection(job.input, filter, mut writer)?
+    } else if job.reuse != "" {
+        changes = " ${refresh_tree(job, mut writer)?}"
     } else {
         for path in job.names {
             let incoming = encode_source(path, read_source(join_path(job.input, path))?)?
@@ -70,7 +74,7 @@ fn stream_collection(job: CollectionJob, sink: Option<std.os.Fd>) -> str needs {
     if writer.pending.paths.len() != 0 { emit_pack(mut writer.catalog, sink, writer.pending)? }
     let footer = directory_bytes(writer.catalog)
     emit_bytes(sink, footer)?
-    "${collection_summary(writer.catalog)} stored=${writer.catalog.end + footer.len()}"
+    "${collection_summary(writer.catalog)} stored=${writer.catalog.end + footer.len()}$changes"
 }
 
 fn write_collection(job: CollectionJob) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
@@ -100,10 +104,15 @@ fn write_collection(job: CollectionJob) -> str needs { std.sys.Fs } fails { Prob
 
 fn collect_tree(opts: TreeOptions) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let state = Walk {}
+    if opts.reuse != "" {
+        let prior = std.sys.Fs.stat(opts.reuse)?
+        state.device = prior.dev
+        state.inode = prior.inode
+    }
     walk(mut state, opts, "", 0)?
     state.names.sort()
     let job = CollectionJob {
-        input: opts.root, output: opts.path, limit: opts.pack_files, dry: opts.dry, names: state.names,
+        input: opts.root, output: opts.path, limit: opts.pack_files, dry: opts.dry, names: state.names, reuse: opts.reuse,
     }
     write_collection(job)?
 }

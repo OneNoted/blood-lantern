@@ -5,6 +5,7 @@ struct TreeOptions {
     root: str
     sync: bool
     pack_files: u64 = 0
+    reuse: str = ""
     prune: bool = false
     dry: bool = false
     extensions: Vec<str> = []
@@ -40,7 +41,11 @@ fn tree_options(args: Vec<str>) -> TreeOptions fails { Problem } {
         i += 1
         if flag == "--dry-run" && !opts.dry { opts.dry = true }
         else if flag == "--prune" && opts.sync && !opts.prune { opts.prune = true }
-        else if flag == "--pack-files" && args[0] == "collect" && opts.pack_files == 0 {
+        else if flag == "--reuse" && args[0] == "collect" && opts.reuse == "" {
+            if i == args.len() || args[i] == "" { fail Problem { why: "missing previous collection path" } }
+            opts.reuse = args[i]
+            i += 1
+        } else if flag == "--pack-files" && args[0] == "collect" && opts.pack_files == 0 {
             if i == args.len() { fail Problem { why: "missing value for --pack-files" } }
             opts.pack_files = pack_file_limit(args[i])?
             i += 1

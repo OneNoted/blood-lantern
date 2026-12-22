@@ -27,7 +27,7 @@ fn walk(mut state: Walk, opts: TreeOptions, parent: str, depth: u64) needs { std
             walk(mut state, opts, label, depth + 1)?
         } else if entry.kind is .File {
             if !relevant(opts, name) { continue }
-            if opts.sync {
+            if opts.sync || opts.reuse != "" {
                 let stat = std.sys.Fs.stat(join_path(opts.root, label))?
                 if stat.dev == state.device && stat.inode == state.inode { continue }
             }

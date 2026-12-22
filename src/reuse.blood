@@ -1,0 +1,91 @@
+namespace lantern
+
+struct PackCursor {
+    active: Archive = Archive {}
+    pos: u64 = 0
+    next: u64 = 0
+    after: str = ""
+}
+
+struct Refresh {
+    added: u64 = 0
+    replaced: u64 = 0
+    reused: u64 = 0
+    encoded: u64 = 0
+}
+
+fn next_pack(mut cursor: PackCursor, collection: Collection) needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let pack = collection.directory.packs[cursor.next]
+    cursor.active = Archive {}
+    cursor.active = read_pack(collection, pack, cursor.after)?
+    cursor.after = cursor.active.paths[pack.files - 1]
+    cursor.next += 1
+    cursor.pos = 0
+}
+
+fn seek_local(mut cursor: PackCursor, label: str) -> Option<Segment> {
+    while cursor.pos < cursor.active.paths.len() {
+        let path = cursor.active.paths[cursor.pos]
+        if path > label { break }
+        cursor.pos += 1
+        if path == label { return .Some { value: cursor.active.entries[cursor.pos - 1] } }
+    }
+    .None
+}
+
+fn seek_previous(mut cursor: PackCursor, collection: Collection, label: str) -> Option<Segment> needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    while label > cursor.after && cursor.next < collection.directory.packs.len() {
+        next_pack(mut cursor, collection)?
+    }
+    seek_local(mut cursor, label)
+}
+
+fn refresh_segment(mut changes: Refresh, path: str, text: str, prior: Option<Segment>) -> Segment fails { Problem } {
+    if prior is .Some(saved) {
+        if saved.path != path { fail Problem { why: "mismatched reuse label: $path" } }
+        if text == saved.text {
+            changes.reused += 1
+            return saved
+        }
+    }
+    let fresh = encode_source(path, text)?
+    if prior is .Some(_) { changes.replaced += 1 }
+    else { changes.added += 1 }
+    changes.encoded += text.len
+    fresh
+}
+
+fn refresh_summary(changes: Refresh, previous: u64) -> str {
+    let dropped = previous - changes.reused - changes.replaced
+    let updated = "added=${changes.added} replaced=${changes.replaced} dropped=$dropped"
+    "$updated reused=${changes.reused} encoded=${changes.encoded}"
+}
+
+fn merge_tree(job: CollectionJob, previous: Collection, mut writer: PackWriter) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let cursor = PackCursor {}
+    let changes = Refresh {}
+    for label in job.names {
+        let saved = seek_previous(mut cursor, previous, label)?
+        let text = read_source(join_path(job.input, label))?
+        let source = refresh_segment(mut changes, label, text, saved)?
+        append_pack_file(mut writer, source)?
+    }
+    while cursor.next < previous.directory.packs.len() { next_pack(mut cursor, previous)? }
+    refresh_summary(changes, previous.directory.files)
+}
+
+fn refresh_tree(job: CollectionJob, mut writer: PackWriter) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let input = open_collection(job.reuse)?
+    let summary = try { merge_tree(job, input, mut writer)? } catch {
+        Problem { why } => {
+            std.sys.Fs.close(input.handle)?
+            fail Problem { why }
+        },
+        std.sys.IoError { path, kind } => {
+            std.sys.Fs.close(input.handle)?
+            fail std.sys.IoError { path, kind }
+        },
+    }
+    std.sys.Fs.close(input.handle)?
+    summary
+}
