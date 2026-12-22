@@ -1,0 +1,122 @@
+namespace lantern
+
+const COLLECTION_MAGIC: str = "LNC\x01\r\n\x1a\n"
+const PACK_COUNT: u64 = 256
+const PACK_FILES: u64 = 8192
+const PACK_BYTES: u64 = 268435456
+const DIRECTORY_LIMIT: u64 = 8192
+
+struct Pack {
+    offset: u64 = 0
+    length: u64
+    files: u64
+    size: u64
+    rows: u64
+    tokens: u64
+    seal: u64
+}
+
+struct Directory {
+    packs: Vec<Pack> = []
+    end: u64 = 8
+    files: u64 = 0
+    size: u64 = 0
+    rows: u64 = 0
+    tokens: u64 = 0
+}
+
+fn add_pack(mut directory: Directory, pack: Pack) fails { Problem } {
+    if pack.length < 13 || pack.length > ARCHIVE_LIMIT || pack.files == 0 || pack.files > 512 ||
+        pack.size > COLLECTION_LIMIT || pack.rows > ROW_LIMIT || pack.tokens > TOKEN_LIMIT ||
+        pack.rows > pack.tokens || pack.tokens > pack.size || pack.size > pack.length {
+        fail Problem { why: "invalid pack metadata" }
+    }
+    if directory.packs.len() == PACK_COUNT { fail Problem { why: "collection exceeds $PACK_COUNT packs" } }
+    if directory.files + pack.files > PACK_FILES { fail Problem { why: "collection exceeds $PACK_FILES files" } }
+    if directory.size + pack.size > 134217728 { fail Problem { why: "collection exceeds 128 MiB of source" } }
+    if directory.rows + pack.rows > 2097152 { fail Problem { why: "collection exceeds 2097152 lines" } }
+    if directory.tokens + pack.tokens > 8388608 { fail Problem { why: "collection exceeds 8388608 words" } }
+    if directory.end + pack.length > PACK_BYTES - DIRECTORY_LIMIT {
+        fail Problem { why: "collection exceeds 256 MiB including directory space" }
+    }
+    let item = pack.clone()
+    item.offset = directory.end
+    directory.packs.push(move item)
+    directory.end += pack.length
+    directory.files += pack.files
+    directory.size += pack.size
+    directory.rows += pack.rows
+    directory.tokens += pack.tokens
+}
+
+fn pack_seal(archive: Archive, bytes: std.bytes.Bytes) -> u64 fails { Problem } {
+    let size: u64 = 4
+    for segment in archive.entries { size += segment.data.len() }
+    if size > bytes.len() { fail Problem { why: "invalid pack size" } }
+    let reader = Reader { data: bytes, pos: bytes.len() - size }
+    get_check(mut reader)?
+}
+
+fn describe_pack(mut catalog: Directory, archive: Archive, bytes: std.bytes.Bytes) fails { Problem } {
+    let pack = Pack {
+        length: bytes.len(), files: archive.paths.len(), size: archive.size,
+        rows: archive.rows, tokens: archive.tokens, seal: pack_seal(archive, bytes)?,
+    }
+    add_pack(mut catalog, pack)?
+}
+
+fn directory_bytes(directory: Directory) -> std.bytes.Bytes {
+    let output = std.bytes.Bytes.new()
+    put_number(mut output, directory.packs.len())
+    for item in directory.packs {
+        put_number(mut output, item.length)
+        put_number(mut output, item.files)
+        put_number(mut output, item.size)
+        put_number(mut output, item.rows)
+        put_number(mut output, item.tokens)
+        output.push_u32_le(item.seal.to_u32())
+    }
+    let sum = checksum(output)
+    let length = output.len() + 8
+    output.push_u32_le(sum.to_u32())
+    output.push_u32_le(length.to_u32())
+    output
+}
+
+fn open_directory(tail: std.bytes.Bytes, size: u64) -> Directory fails { Problem } {
+    if tail.len() < 9 || tail.len() > DIRECTORY_LIMIT { fail Problem { why: "invalid directory length" } }
+    let input = Reader { data: tail }
+    let catalog = Directory {}
+    let count = number(mut input)?
+    if count > PACK_COUNT { fail damaged(input, "too many packs") }
+    for i in 0..count {
+        let length = number(mut input)?
+        let files = number(mut input)?
+        let bytes = number(mut input)?
+        let rows = number(mut input)?
+        let tokens = number(mut input)?
+        let seal = get_check(mut input)?
+        add_pack(mut catalog, Pack { length, files, size: bytes, rows, tokens, seal })?
+    }
+    let sum = checksum(tail[0..input.pos])
+    if sum != get_check(mut input)? { fail damaged(input, "collection directory checksum mismatch") }
+    if get_check(mut input)? != tail.len() || catalog.end + tail.len() != size {
+        fail damaged(input, "inconsistent collection length")
+    }
+    consumed(input)?
+    catalog
+}
+
+fn unpack(data: std.bytes.Bytes, pack: Pack, after: str) -> Archive fails { Problem } {
+    let archive = open_archive(data)?
+    if data.len() != pack.length || archive.paths.len() != pack.files || archive.size != pack.size ||
+        archive.rows != pack.rows || archive.tokens != pack.tokens || pack_seal(archive, data)? != pack.seal {
+        fail Problem { why: "pack metadata mismatch at byte ${pack.offset}" }
+    }
+    let previous = after
+    for path in archive.paths {
+        if path <= previous { fail Problem { why: "collection sources out of order: $path" } }
+        previous = path
+    }
+    archive
+}
