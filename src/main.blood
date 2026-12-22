@@ -4,7 +4,7 @@ const HELP: str = """
     lantern build INDEX FILE...
     lantern collect COLLECTION ROOT [--reuse PREVIOUS] [--ext LIST] [--pack-files N] [--dry-run]
     lantern subset INPUT OUTPUT [--project NAME]... [--ext LIST] [--pack-files N] [--dry-run]
-    lantern changes BEFORE AFTER [--project NAME] [--limit N] [--json]
+    lantern changes BEFORE AFTER [--query QUERY] [--project NAME] [--limit N] [--json]
     lantern packs COLLECTION [--json]
     lantern verify --collection COLLECTION
     lantern scan INDEX ROOT [--ext LIST] [--dry-run]

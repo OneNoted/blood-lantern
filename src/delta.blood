@@ -1,0 +1,131 @@
+namespace lantern
+
+struct FileMatches {
+    lines: Vec<Line> = []
+    matches: Evaluation = Evaluation {}
+    keys: Vec<str> = []
+}
+
+struct LineChange {
+    path: str
+    kind: str
+    number: u64
+    origin: u64
+    bytes: u64
+    start: u64
+    stop: u64
+    offset: u64
+    snippet: str
+}
+
+struct LineDelta {
+    added: u64 = 0
+    removed: u64 = 0
+    retained: u64 = 0
+    moved: u64 = 0
+    changes: Vec<LineChange> = []
+    old_words: Vec<PrefixLimit> = []
+    new_words: Vec<PrefixLimit> = []
+}
+
+fn start_delta(query: Query) -> LineDelta {
+    LineDelta { old_words: prefix_limits(query), new_words: prefix_limits(query) }
+}
+
+fn matched_source(source: Option<Segment>, query: Query, need_words: bool) -> FileMatches fails { Problem } {
+    let saved = source ?? return FileMatches {}
+    let index = restore_source(saved)?
+    structured_source(mut index, 0, saved.text)?
+    if need_words { index.lexicon = vocabulary(index) }
+    FileMatches { lines: index.lines, matches: evaluate(index, query)?, keys: index.lexicon }
+}
+
+fn matching_line(file: FileMatches, index: u64) -> Line {
+    file.lines[file.matches.rows[index] >> 32]
+}
+
+fn unpaired(size: u64) -> Vec<bool> {
+    let free: Vec<bool> = []
+    for i in 0..size { free.push(true) }
+    free
+}
+
+fn pair_stationary(a: FileMatches, b: FileMatches, mut old: Vec<bool>, mut fresh: Vec<bool>) -> u64 {
+    let i: u64 = 0
+    let j: u64 = 0
+    let same: u64 = 0
+    while i < old.len() && j < fresh.len() {
+        let left = matching_line(a, i)
+        let right = matching_line(b, j)
+        if left.number == right.number && left.text == right.text {
+            old[i] = false
+            fresh[j] = false
+            same += 1
+        }
+        if left.number <= right.number { i += 1 }
+        if right.number <= left.number { j += 1 }
+    }
+    same
+}
+
+fn pair_shifts(a: FileMatches, b: FileMatches, mut old: Vec<bool>, mut fresh: Vec<bool>) -> u64 {
+    let heads: Map<str, u64> = Map.new()
+    let next: Vec<u64> = []
+    for i in 0..old.len() { next.push(ROW_LIMIT) }
+    let i = old.len()
+    while i > 0 {
+        i -= 1
+        if !old[i] { continue }
+        let text = matching_line(a, i).text
+        next[i] = heads.get(text) ?? ROW_LIMIT
+        heads.put(text, i)
+    }
+    let moved: u64 = 0
+    for j in 0..fresh.len() {
+        if !fresh[j] { continue }
+        let text = matching_line(b, j).text
+        let first = heads.get(text) ?? ROW_LIMIT
+        if first == ROW_LIMIT { continue }
+        old[first] = false
+        fresh[j] = false
+        heads.put(text, next[first])
+        moved += 1
+    }
+    moved
+}
+
+fn record_lines(mut report: LineDelta, path: str, kind: str, source: FileMatches, free: Vec<bool>, limit: u64) {
+    for i in 0..free.len() {
+        if report.changes.len() == limit { break }
+        if free[i] { report.changes.push(line_change(source, i, path, kind)) }
+    }
+}
+
+fn same_segment(a: Option<Segment>, b: Option<Segment>) -> bool {
+    let first = a ?? return false
+    let second = b ?? return false
+    first.data == second.data
+}
+
+fn compare_matches(mut report: LineDelta, query: Query, path: str, before: Option<Segment>, after: Option<Segment>, limit: u64) fails { Problem } {
+    let need_words = report.old_words.len() > 0
+    let a = matched_source(before, query, need_words)?
+    note_words(mut report.old_words, a.keys)?
+    if same_segment(before, after) {
+        note_words(mut report.new_words, a.keys)?
+        report.retained += a.matches.rows.len()
+        return
+    }
+    let b = matched_source(after, query, need_words)?
+    note_words(mut report.new_words, b.keys)?
+    let old = unpaired(a.matches.rows.len())
+    let fresh = unpaired(b.matches.rows.len())
+    let fixed = pair_stationary(a, b, mut old, mut fresh)
+    let moved = pair_shifts(a, b, mut old, mut fresh)
+    report.moved += moved
+    report.retained += fixed + moved
+    report.added += fresh.len() - fixed - moved
+    report.removed += old.len() - fixed - moved
+    record_lines(mut report, path, "removed", a, old, limit)
+    record_lines(mut report, path, "added", b, fresh, limit)
+}

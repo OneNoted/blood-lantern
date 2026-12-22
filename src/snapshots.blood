@@ -70,13 +70,20 @@ fn merge_label(a: str, b: str) -> str {
 
 fn compare_snapshots(mut left: Snapshot, mut right: Snapshot, opts: ChangeOptions) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let report = ChangeSet {}
+    let delta = LineDelta {}
+    if opts.query is .Some(query) { delta = start_delta(query) }
     for i in 0..left.files + right.files {
         let label = merge_label(next_label(mut left)?, next_label(mut right)?)
         if label == "" { break }
         let before = seek_local(mut left.cursor, label)
         let after = seek_local(mut right.cursor, label)
         if opts.project != "" && opts.project != project_name(label) { continue }
-        compare_source(mut report, label, before, after, opts.limit)
+        if opts.query is .Some(query) { compare_matches(mut delta, query, label, before, after, opts.limit)? }
+        else { compare_source(mut report, label, before, after, opts.limit) }
+    }
+    if opts.query is .Some(_) {
+        if opts.json { return delta_json(delta) }
+        return delta_text(delta)
     }
     if opts.json { changes_json(report) } else { changes_text(report) }
 }

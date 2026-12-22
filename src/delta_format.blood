@@ -1,0 +1,49 @@
+namespace lantern
+
+fn line_change(file: FileMatches, i: u64, path: str, kind: str) -> LineChange {
+    let selected = file.matches.rows[i]
+    let row = selected >> 32
+    let line = file.lines[row]
+    let hit = Hit { row }
+    for clause in 0..file.matches.groups.len() {
+        if (selected & (1u64 << clause)) == 0 { continue }
+        let groups = file.matches.groups[clause]
+        let event = groups[row_start(groups, row)]
+        if hit.stop == 0 || byte_start(event) < hit.start {
+            hit.start = byte_start(event)
+            hit.stop = byte_end(event)
+        }
+    }
+    let span = excerpt(line.text, hit)
+    LineChange {
+        path, kind, number: line.number, origin: line.origin, bytes: line.text.len,
+        start: hit.start, stop: hit.stop, offset: span.left, snippet: line.text[span.left..span.right],
+    }
+}
+
+fn delta_json(report: LineDelta) -> str {
+    let entries: Vec<str> = []
+    for change in report.changes {
+        let value = "{\"kind\":${quote(change.kind)},\"path\":${quote(change.path)}"
+        value.push(",\"line\":${change.number},\"origin\":${change.origin},\"bytes\":${change.bytes}")
+        value.push(",\"start\":${change.start},\"end\":${change.stop},\"offset\":${change.offset}")
+        value.push(",\"snippet\":${quote(change.snippet)}}")
+        entries.push(move value)
+    }
+    let out = "{\"added\":${report.added},\"removed\":${report.removed},\"retained\":${report.retained}"
+    out.push(",\"moved\":${report.moved},\"changes\":[${std.text.join(entries, ",")}]}")
+    out
+}
+
+fn delta_text(report: LineDelta) -> str {
+    let out = "added=${report.added} removed=${report.removed} retained=${report.retained}"
+    out.push(" moved=${report.moved} shown=${report.changes.len()}")
+    for change in report.changes {
+        let sign = if change.kind == "added" { "+" } else { "-" }
+        out.push("\n$sign ${visible(change.path)}:${change.number}:${change.start + 1}  ")
+        if change.offset != 0 { out.push("…") }
+        out.push(visible(change.snippet))
+        if change.offset + change.snippet.len < change.bytes { out.push("…") }
+    }
+    out
+}

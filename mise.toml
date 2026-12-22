@@ -33,6 +33,7 @@ run = [
     "python3 tests/collection.py",
     "python3 tests/reuse.py",
     "python3 tests/changes.py",
+    "python3 tests/delta.py",
     "python3 tests/subset.py",
     "python3 tests/pack_search.py",
     "python3 tests/symbols.py",

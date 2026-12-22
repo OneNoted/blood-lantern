@@ -6,6 +6,7 @@ struct ChangeOptions {
     project: str = ""
     limit: u64 = 20
     json: bool = false
+    query: Option<Query> = .None
 }
 
 struct Location {
@@ -51,6 +52,8 @@ fn change_options(args: Vec<str>) -> ChangeOptions fails { Problem } {
         if flag == "--limit" && !limited {
             opts.limit = result_limit(value)?
             limited = true
+        } else if flag == "--query" && opts.query is .None {
+            opts.query = .Some { value: parse_query(value)? }
         } else if flag == "--project" && opts.project == "" {
             if value == "" || (value.contains("/") && value != "/") {
                 fail Problem { why: "expected one top-level directory name" }
