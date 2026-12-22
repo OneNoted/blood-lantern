@@ -27,6 +27,21 @@ The scanner works on `.blood` files. It recognizes a declaration starting a line
 
 References include fields, local names and parameters. A dotted use such as `store.find` supplies two reference names. This is a lexical index. Multiple declarations may share a name and a reference does not identify a unique binding. The scanner recognizes ASCII identifiers and ignores quoted literals, triple-quoted strings, line comments and nested block comments. Their text remains available to ordinary queries. A single physical line can introduce one indexed declaration. A body can nest up to 32 levels.
 
+## Follow the names on a line
+
+```sh
+mise run run -- links src/index.blood 46
+mise run run -- links --index code.lnt --json src/index.blood 46
+mise run run -- collect source.lnc src --ext blood --pack-files 12
+mise run run -- links --collection source.lnc index.blood 46
+```
+
+`links PATH LINE` reads the name sites on one physical line of Blood and looks up their first declarations and references in the supplied corpus. In the example above, the first report only sees one file. The second sees the two other files stored in `code.lnt`, and the final example scans the collection one pack at a time. The labels in the collection are relative to `src`.
+
+The output lists up to 100 distinct names in first-occurrence order. JSON gives the full `distinct` count and an array called `symbols`. Each item reports `name`, the number of sites on the requested line in `local`, the first zero-based byte interval in `start` and `end`, plus `definitions` and `references`. Each of those has a site `count`, including repeated uses on one line. For a nonzero count it also gives `path`, one-based `line`, `start` and `end` of the first occurrence in source order. The counts include every same-spelled site across projects and scopes. A valid line with no lexical symbols returns an empty list. A missing label or line raises an error.
+
+A [reader](browser.md#inspect-a-line-or-follow-a-name) can start another exact-name search from these same sites. Use a project or scope filter to narrow results if several modules share a name.
+
 ## Look up a change
 
 ```sh

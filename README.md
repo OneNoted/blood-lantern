@@ -28,10 +28,10 @@ Open `book.html` locally. Pick a match to jump to the line, inspect its score an
 mise run run -- collect books.lnc examples/yard --pack-files 1
 mise run run -- packs books.lnc
 mise run run -- search --collection books.lnc --explain 'lamp OR "signal box"'
-mise run run -- export --collection books.lnc books.html --title 'Railway library'
+mise run run -- export --collection books.lnc books.html --title 'Railway library' --group project --query lamp
 ```
 
-A [collection](docs/collections.md) combines multiple indexes in one file. Each source stays in a single pack. Search uses the same ranking across the whole tree and opens one pack at a time. Omit `--pack-files 1` for normal use. Open `books.html` for repeated searches across the whole collection. Run `mise run bench` for a disposable 2,000-file check or `mise run bench-reader` to exercise the exported book with Node.js.
+A [collection](docs/collections.md) combines multiple indexes in one file. Each source stays in a single pack. Search uses the same ranking across the whole tree and opens one pack at a time. Omit `--pack-files 1` for normal use. Open `books.html` to search across the collection. The initial query groups matching lines by top-level project. Run `mise run bench` for a disposable 2,000-file check or `mise run bench-reader` to exercise the exported book with Node.js.
 
 ## Choose projects to include
 
@@ -119,12 +119,13 @@ Use [facets, context and spans](docs/results.md) to compare file and section cou
 
 ```sh
 mise run run -- outline src/index.blood
+mise run run -- links src/index.blood 46
 mise run run -- search --explain 'def:tokenize access:public' src/index.blood
 mise run run -- search --json 'ref:tokenize kind:fn' src/segment.blood
 mise run run -- search --index yard.lnt 'version:2.4.0 section:fixed door'
 ```
 
-The [source guide](docs/structure.md) covers exact Blood identifiers, enclosing declarations, Markdown titles, fenced examples and nested release sections. These fields work with existing snapshots.
+The [symbol list](docs/structure.md#follow-the-names-on-a-line) shows the definition and reference counts for every name on the signature of `tokenize`. In the offline reader, select a symbol to follow those links. The [source guide](docs/structure.md) covers exact Blood identifiers, enclosing declarations, Markdown titles, fenced examples and nested release sections. These fields work with existing snapshots.
 
 ## Find a phrase
 
@@ -144,4 +145,4 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations. Optional [browser checks](docs/browser.md#recheck-an-export) use Node.js and Chromium when available.
 
-Read the [0.12.0 release notes](docs/releases/v0.12.0.md) or browse [all releases](docs/releases.md).
+Read the [0.13.0 release notes](docs/releases/v0.13.0.md) or browse [all releases](docs/releases.md).

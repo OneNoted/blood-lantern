@@ -2,6 +2,7 @@
 
 | Version | Changes |
 | --- | --- |
+| [0.13.0](releases/v0.13.0.md) | Follow selected symbols, inspect offline decisions and filter large project collections |
 | [0.12.0](releases/v0.12.0.md) | Explain a chosen line and resume ranked searches beyond the first page |
 | [0.11.0](releases/v0.11.0.md) | Incremental collection builds and comparisons of files and query results |
 | [0.10.0](releases/v0.10.0.md) | Project filters, cross-pack grouping, source recovery and selected collections |

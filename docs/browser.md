@@ -36,6 +36,27 @@ The browser keeps a searchable representation of the **whole** book in memory. T
 
 Queries use the [same grammar and weights](search.md) as the command line. The exporter embeds Blood's positional index and structural analysis. A local JavaScript evaluator reads those postings, applies Boolean expressions, computes the integer scores and clips highlights to valid UTF-8 boundaries. The browser and interpreter each supply their own Unicode lowercase tables. Very recent Unicode characters can differ between runtime versions.
 
+## Filter a large set of groups
+
+```sh
+mise run run -- export --collection archive.lnc projects.html --group project --query 'lamp OR door'
+```
+
+Start the selector on any [facet](results.md) with `--group FIELD`. Both export formats accept `path`, `project`, `dir`, `ext`, `kind`, `scope`, `access` or `version`. The default is `path`. The preset changes how matching lines are grouped. The HTML still contains the whole snapshot.
+
+For more than 32 groups, a field below the selectors filters names across the full list. Type part of a name to show results from all matching groups. Choose one group to narrow further. The menu displays at most 512 names at a time. An exact spelling comes first even if the group originally appeared beyond the display limit. Press Enter in the filter to open the first remaining result. Escape restores all groups. A fresh query or a new grouping dimension resets the filter.
+
+## Inspect a line or follow a name
+
+```sh
+mise run run -- build code.lnt src/index.blood src/segment.blood src/clauses.blood
+mise run run -- export code.lnt code.html --title 'Search internals' --query 'def:tokenize'
+```
+
+Open `code.html`. The selected line defines `tokenize`. The symbol menu shows that name first and the buttons count one definition and two references. Choose **References** to find both calls. Choose **Definitions** on either matching call to return to its declaration. The [symbol rules](structure.md#follow-the-names-on-a-line) are lexical. The buttons count individual sites across the book, while the result list counts matching lines. An unavailable search is disabled.
+
+With any active query, select a number in the source gutter. The panel shows [the query decisions](results.md#explain-a-specific-line) for that line, including branches that failed. A matched line shows its score. Excluded and unindexed lines have distinct labels. Use the up and down arrows while a line number has focus to step through adjacent lines. The decisions describe the submitted query, independently of any group used to narrow the list.
+
 ## Movement
 
 | Control | Action |
@@ -50,7 +71,7 @@ Queries use the [same grammar and weights](search.md) as the command line. The e
 | **Files** and **Outline** | Filter paths or qualified names, then select an entry |
 | **Results** on a phone | Return to the ranked list |
 
-The list displays 20 hits at a time. Use the arrows beneath it to page through every result. Sort by score or source order, or narrow to one of the first 512 groups in a [facet](results.md). Clear the group selector for all matches. A change to the query recomputes groups. The source pane loads 96 physical lines at a time, and the file and outline lists expand in batches of 80.
+The list displays 20 hits at a time. Use the arrows beneath it to page through every result. Sort by score or source order, or [filter groups by name](browser.md#filter-a-large-set-of-groups). The source pane loads 96 physical lines at a time, and the file and outline lists expand in batches of 80.
 
 ## Inside the file
 
@@ -66,6 +87,6 @@ In a multi-pack page, each `script.pack` data element holds a separate base64 pa
 
 ## Recheck an export
 
-`mise run oracle` checks exported archive bytes and refuses to overwrite an existing target. With Node.js 18 or later on the path it also compares browser plans, errors, byte spans, metadata and scores to the Blood engine. An optional Chromium test runs under a non-root account in a disposable profile with background networking disabled. It navigates both export formats at desktop and phone widths after deleting their archives and source files.
+`mise run oracle` checks exported archive bytes and refuses to overwrite an existing target. With Node.js 18 or later on the path it also compares browser plans, errors, byte spans, metadata and scores to the Blood engine. An optional Chromium test runs under a non-root account in a disposable profile with background networking disabled. It navigates both export formats at desktop and phone widths after deleting their archives and source files. A separate fixture exercises group filtering over 531 projects.
 
 Run `mise run bench-reader` with Node.js to collect and export 2,000 disposable timetables, open the result and check queries spanning 200,000 lines. The task measures export time, reader load and query times and Node's peak process memory. With Chromium installed and a non-root account it also opens the actual page, jumps to the final station and checks the first page of a search that matches every line.
