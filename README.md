@@ -24,6 +24,17 @@ mise run run -- plan '(key OR lamp) path:platform'
 
 The first search ranks the line containing both clues highest and shows which words contributed points. Use `--limit` to choose 1–100 results, default 10. The [search reference](docs/search.md) explains Boolean operators, filters, integer BM25 weights and JSON offsets.
 
+## Save a snapshot
+
+```sh
+mise run run -- build platform.lnt examples/platform.txt
+mise run run -- verify platform.lnt
+mise run run -- search --index platform.lnt 'lamp NOT night'
+mise run run -- session --index platform.lnt
+```
+
+The [archive](docs/archive.md) includes complete source text and paths. Search it without access to the original files. In the session, enter one query per line. Type `:quit` to leave a text terminal. Use `session --json` for a JSON Lines stream over a pipe.
+
 ## Find a phrase
 
 ```sh
@@ -36,10 +47,10 @@ Both `signal box` and `signal-box` match. The [platform instructions](examples/p
 
 The tokenizer splits on ASCII punctuation and whitespace, including underscores. It retains non-ASCII bytes as part of a word and uses Unicode lowercase. A phrase cannot cross a line break. Overlapping matches count separately. Results follow file argument order, then source position. The first 200 occurrences go to standard output. The exit code is 0 for matches, 1 for no match or 2 for invalid input or an I/O failure.
 
-Each command builds the index in memory. Give up to 512 regular files, each at most 4 MiB and together at most 8 MiB. The index accepts 65536 lines with terms, 65535 bytes per line and 262144 tokens. Queries take up to 1024 bytes and 32 distinct clauses. NUL bytes, malformed UTF-8, repeated paths and symbolic links as file arguments are rejected.
+Direct search builds the index in memory. Give up to 512 regular files, each at most 4 MiB and together at most 8 MiB. The index accepts 65536 lines with terms, 65535 bytes per line and 262144 tokens. Queries take up to 1024 bytes and 32 distinct clauses. NUL bytes, malformed UTF-8, repeated paths and symbolic links as file arguments are rejected.
 
 ## Verification
 
-Run `mise run test` for the native tests. Run `mise run oracle` with Python 3 and SQLite FTS5 to compare matches, scores and byte columns with independent calculations.
+Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations.
 
-Read the [0.1.0 release notes](docs/releases/v0.1.0.md).
+Read the [0.2.0 release notes](docs/releases/v0.2.0.md) and [0.1.0 release notes](docs/releases/v0.1.0.md).
