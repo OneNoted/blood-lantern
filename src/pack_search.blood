@@ -49,7 +49,7 @@ fn note_words(mut watches: Vec<PrefixLimit>, keys: Vec<str>) fails { Problem } {
     }
 }
 
-fn survey_packs(collection: Collection, query: Query) -> Survey needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn survey_packs(collection: Collection, query: Query, mut groups: FacetTable) -> Survey needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let survey = Survey { stats: corpus(query) }
     let watches = prefix_limits(query)
     let after = ""
@@ -62,6 +62,7 @@ fn survey_packs(collection: Collection, query: Query) -> Survey needs { std.sys.
             note_words(mut watches, index.lexicon)?
         }
         let matches = evaluate(index, query)?
+        if groups.field != "" { add_facets(mut groups, index, matches.rows)? }
         count_terms(mut survey.stats, index, matches)
         if matches.rows.len() != 0 {
             survey.total += matches.rows.len()
@@ -97,8 +98,12 @@ struct PackReply {
     body: str
 }
 
-fn search_packs(collection: Collection, query: Query, opts: SearchOptions, count: bool) -> PackReply needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
-    let survey = survey_packs(collection, query)?
+fn search_packs(collection: Collection, query: Query, opts: SearchOptions, count: bool, mut groups: FacetTable) -> PackReply needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let survey = survey_packs(collection, query, mut groups)?
+    if groups.field != "" {
+        let report = finish_facets(groups, opts.limit)
+        return PackReply { total: survey.total, body: facet_report(report, opts.json) }
+    }
     if count { return PackReply { total: survey.total, body: "${survey.total}" } }
     let ranking = weights(survey.stats, query)
     let winners: Vec<RankedLine> = []
@@ -113,11 +118,14 @@ fn search_packs(collection: Collection, query: Query, opts: SearchOptions, count
 }
 
 fn query_collection(args: Vec<str>, opts: SearchOptions, query: Query) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
-    if args.len() != opts.next + 1 { fail Problem { why: "cannot combine --collection with source files" } }
+    let grouped = args[0] == "facets"
+    let tail = if grouped { 2u64 } else { 1u64 }
+    if args.len() != opts.next + tail { fail Problem { why: "cannot combine --collection with source files" } }
+    let groups = if grouped { start_facets(args[opts.next])? } else { FacetTable {} }
     let count = args[0] == "count"
     let path = opts.collection
     let collection = open_collection(path)?
-    let output = try { search_packs(collection, query, opts, count)? } catch {
+    let output = try { search_packs(collection, query, opts, count, mut groups)? } catch {
         Problem { why } => {
             std.sys.Fs.close(collection.handle)?
             fail Problem { why }
@@ -129,5 +137,5 @@ fn query_collection(args: Vec<str>, opts: SearchOptions, query: Query) -> u8 nee
     }
     std.sys.Fs.close(collection.handle)?
     std.sys.Stdio.println(output.body)
-    if !count && output.total == 0 { 1u8 } else { 0u8 }
+    if !count && !grouped && output.total == 0 { 1u8 } else { 0u8 }
 }

@@ -19,8 +19,8 @@ test "facets count all matches, unique contributing files, missing values and fi
     assert md.first == 2 && index.lines[md.first].number == 3
     let history = facets(index, q, "version", 10)?
     assert history.missing == 4 && history.distinct == 1 && history.values[0].key == "1.0.2"
-    assert facet_report(index, history, true).contains("\"path\":\"manuals/yard.MD\",\"line\":3")
-    assert facet_report(index, history, false).contains("1.0.2  lines=3 files=2")
+    assert facet_report(history, true).contains("\"path\":\"manuals/yard.MD\",\"line\":3")
+    assert facet_report(history, false).contains("1.0.2  lines=3 files=2")
     let all = facets(index, q, "dir", 10)?
     assert all.values[0].key == "manuals" && all.values[1].key == "logs.1" && all.values[2].key == "src"
 }
@@ -60,4 +60,38 @@ test "project filters use the first directory without conflating siblings or nes
     assert report.distinct == 7 && report.values[0].key == "one" && report.values[0].files == 2
     let why = try { let _ = parse_query("project:one/src")?; "" } catch { Problem { why } => why }
     assert why.contains("top-level")
+}
+
+test "global facets include a winner that never won any individual pack" {
+    let a = Index {}
+    let b = Index {}
+    add_file(mut a, "a.txt", "a\na\na")?
+    add_file(mut a, "b.md", "b\nb")?
+    add_file(mut b, "c.rst", "c\nc\nc")?
+    add_file(mut b, "d.md", "d\nd")?
+    let q = parse_query("*")?
+    assert facets(a, q, "ext", 1)?.values[0].key == "txt"
+    assert facets(b, q, "ext", 1)?.values[0].key == "rst"
+    let combined = start_facets("ext")?
+    add_facets(mut combined, a, evaluate(a, q)?.rows)?
+    add_facets(mut combined, b, evaluate(b, q)?.rows)?
+    let result = finish_facets(combined, 1)
+    assert result.total == 10 && result.values.len() == 1 && result.distinct == 3
+    let best = result.values[0]
+    assert best.key == "md" && best.files == 2 && best.count == 4 && best.first == 3
+    assert best.path == "b.md" && best.number == 1
+}
+
+test "empty and missing groups preserve global file and line numbers" {
+    let table = start_facets("ext")?
+    let a = source_index("one.txt", "first\nsecond")?
+    let b = source_index("two", "missing")?
+    let c = source_index("three.md", "\n\nlast")?
+    add_facets(mut table, a, [])?
+    add_facets(mut table, b, [0u64])?
+    add_facets(mut table, c, [0u64])?
+    let report = finish_facets(table, 10)
+    assert report.total == 2 && report.missing == 1 && report.distinct == 1
+    assert report.values[0].first == 3 && report.values[0].number == 3
+    assert report.values[0].path == "three.md"
 }

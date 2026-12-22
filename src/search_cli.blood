@@ -33,7 +33,7 @@ fn search_options(args: Vec<str>) -> SearchOptions fails { Problem } {
         opts.next += 1
         if key == "--" { break }
         if key == "--collection" && opts.archive == "" && opts.collection == "" &&
-            (args[0] == "search" || args[0] == "count") {
+            (args[0] == "search" || args[0] == "count" || args[0] == "facets") {
             if opts.next == args.len() || args[opts.next] == "" { fail Problem { why: "missing collection path" } }
             opts.collection = args[opts.next].clone()
             opts.next += 1

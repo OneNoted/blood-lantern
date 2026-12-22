@@ -61,7 +61,9 @@ if __name__ == "__main__":
         disk = root / "index.lnt"
         fixtures(root)
         lantern("scan", disk, root)
-        for query, limit in [("*", 100), ("lamp", 2), ("ref:lamp OR version:2.3.0", 1), ("absent", 1)]:
+        library = root / "library.lnc"
+        lantern("collect", library, root, "--pack-files", "1")
+        for query, limit in [("*", 100), ("lamp", 2), ("ref:lamp OR version:2.3.0", 1), ("project:guide la*", 3), ("absent", 1)]:
             search = lantern("search", "--json", "--index", disk, "--limit", "100", query,
                              expected=1 if query == "absent" else 0)
             rows = json.loads(search)["hits"]
@@ -69,5 +71,12 @@ if __name__ == "__main__":
                 report = json.loads(lantern("facets", "--index", disk, "--json", "--limit", str(limit),
                                             field, query))
                 assert report == aggregate(field, rows, limit), (field, query, report)
+                packed = json.loads(lantern("facets", "--collection", library, "--json", "--limit", str(limit),
+                                            field, query))
+                assert packed == report, (field, query, packed, report)
+        assert lantern("facets", "--index", disk, "version", "lamp") == lantern(
+            "facets", "--collection", library, "version", "lamp")
         invoke("facets", "--index", disk, "unknown", "*", expected=2)
-    print("All eight facets agreed with independent grouping of complete hit sets, including missing and limited groups.")
+        invoke("facets", "--collection", library, "unknown", "*", expected=2)
+        invoke("facets", "--collection", library, "version", "*", disk, expected=2)
+    print("Eight facets over individual and packed indexes matched complete independent counts, locations and limits.")

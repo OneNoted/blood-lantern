@@ -17,7 +17,7 @@ const HELP: str = """
     lantern session [--limit N] [--context N] [--spans] [--explain] [--json] [--index INDEX] [FILE...]
     lantern concord [--index INDEX] PHRASE [FILE...]
     lantern count [--index INDEX | --collection COLLECTION] QUERY [FILE...]
-    lantern facets [--limit N] [--json] [--index INDEX] FIELD QUERY [FILE...]
+    lantern facets [--limit N] [--json] [--index INDEX | --collection COLLECTION] FIELD QUERY [FILE...]
     lantern suggest [--limit N] [--json] [--index INDEX] PREFIX [FILE...]
     lantern plan QUERY
     lantern stats [--index INDEX] [FILE...]
