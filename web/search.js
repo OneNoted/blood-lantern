@@ -1,6 +1,6 @@
 "use strict"
 
-const LanternSearch = (language => {
+const LanternSearch = ((language, reader) => {
   const decoder = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true})
   const symbolKinds = new Set(["symbol", "ref", "def"])
 
@@ -258,14 +258,33 @@ const LanternSearch = (language => {
     return info
   }
 
+  function decisionSteps(root, facts) {
+    const steps = []
+    function visit(node) {
+      const op = node.op
+      if (op === "leaf") {
+        steps.push({op, clause: node.id, value: facts[node.id].present})
+      } else if (op === "NOT") {
+        const left = visit(node.child)
+        steps.push({op, left, value: !steps[left].value})
+      } else {
+        const left = visit(node.left)
+        const right = visit(node.right)
+        const a = steps[left].value, b = steps[right].value
+        steps.push({op, left, right, value: op === "AND" ? a && b : a || b})
+      }
+      return steps.length - 1
+    }
+    visit(root)
+    return steps
+  }
+
   function search(index, source) {
     const query = language.parse(source)
     const groups = query.clauses.map(part => analyze(index, part))
     const select = boolean(query.root, groups)
     const hits = []
-    for (let row = 0; row < index.rows.length; row++) {
-      const mask = select(index.rows[row], row)
-      if (mask === null) continue
+    function rank(row, mask) {
       const hit = {row, mask, score: 0, start: 0, end: 0}
       let best = 0
       for (let i = 0; i < groups.length; i++) {
@@ -279,7 +298,11 @@ const LanternSearch = (language => {
           hit.end = group.ends[row]
         }
       }
-      hits.push(hit)
+      return hit
+    }
+    for (let row = 0; row < index.rows.length; row++) {
+      const mask = select(index.rows[row], row)
+      if (mask !== null) hits.push(rank(row, mask))
     }
     hits.sort((a, b) => b.score - a.score || a.row - b.row)
 
@@ -303,11 +326,46 @@ const LanternSearch = (language => {
       if (line.fenced) result.fenced = true
       return result
     }
+    function inspect(id, number) {
+      const file = index.files[id]
+      if (!file) throw new RangeError("Unknown source.")
+      if (!Number.isInteger(number) || number < 1 || number > file.lines) throw new RangeError("No such physical line.")
+      const trace = {status: "unindexed", total: hits.length, lines: index.rows.length, tokens: index.tokens,
+                     plan: query.plan, source: null, clauses: [], steps: []}
+      const row = lowerBound(index.rows, line => line.file > id || line.file === id && line.number >= number)
+      const line = index.rows[row]
+      if (!line || line.file !== id || line.number !== number) {
+        const [raw] = reader.sourceLines(file, number, 1)
+        const view = snippet(file, raw, {start: 0, end: 0})
+        trace.source = {path: file.path, line: number, score: 0, start: 0, end: 0, offset: view.left,
+                        bytes: raw.bytes, snippet: view.text, origin: raw.origin, length: 0, proof: []}
+        return trace
+      }
+      const mask = select(line, row)
+      trace.status = mask === null ? "excluded" : "matched"
+      trace.clauses = query.clauses.map((part, i) => {
+        const group = groups[i]
+        const present = group.test ? group.test(line) : Boolean(group.frequency[row])
+        const points = mask & (1 << i) ? contribution(index, row, group) : 0
+        const fact = {name: language.describe(part), at: part.at + 1, present, points}
+        if (!group.test) {
+          fact.tf = group.frequency[row]
+          fact.df = group.df
+          if (present) Object.assign(fact, {start: group.starts[row], end: group.ends[row]})
+        }
+        return fact
+      })
+      trace.steps = decisionSteps(query.root, trace.clauses)
+      const {spans, ...detail} = explain(rank(row, mask ?? 0))
+      trace.source = detail
+      return trace
+    }
     const marks = hit => ranges(index, query.clauses, hit)
-    return {query, hits, explain, marks}
+    return {query, hits, explain, marks, inspect}
   }
 
   return {search, vocabulary, project}
-})(typeof module === "undefined" ? LanternQuery : require("./query.js"))
+})(typeof module === "undefined" ? LanternQuery : require("./query.js"),
+   typeof module === "undefined" ? LanternReader : require("./reader.js"))
 
 if (typeof module !== "undefined") module.exports = LanternSearch

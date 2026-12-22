@@ -49,5 +49,6 @@ run = [
     "python3 tests/book.py",
     "python3 tests/language.py",
     "python3 tests/peer.py",
+    "python3 tests/decisions.py",
     "python3 tests/offline.py",
 ]
