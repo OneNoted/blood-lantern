@@ -8,7 +8,7 @@ const LanternSearch = (language => {
     let lo = 0, hi = entries.length
     while (lo < hi) {
       const mid = Math.floor((lo + hi) / 2)
-      if (after(entries[mid])) hi = mid
+      if (after(entries.at(mid))) hi = mid
       else lo = mid + 1
     }
     return lo
@@ -58,9 +58,9 @@ const LanternSearch = (language => {
       const line = index.rows[point.row]
       const token = point.token - anchor
       if (token < 0 || token + keys.length > line.terms.length) continue
-      if (keys.every((key, n) => line.terms[token + n].key === key)) {
-        const start = line.terms[token].start
-        const end = line.terms[token + keys.length - 1].end
+      if (keys.every((key, n) => line.terms.at(token + n).key === key)) {
+        const start = line.terms.at(token).start
+        const end = line.terms.at(token + keys.length - 1).end
         hits.push({row: point.row, token, start, end})
       }
     }
@@ -75,13 +75,12 @@ const LanternSearch = (language => {
     const right = same ? left : read(part.right, part.rightAt)
     const matches = new Map()
     function add(first, width, second) {
-      let j = 0
+      const pending = second[Symbol.iterator]()
+      let q = pending.next().value
       for (const p of first) {
         const next = p.token + width
-        while (j < second.length && (second[j].row < p.row ||
-               (second[j].row === p.row && second[j].token < next))) j++
-        if (j === second.length) break
-        const q = second[j]
+        while (q && (q.row < p.row || (q.row === p.row && q.token < next))) q = pending.next().value
+        if (!q) break
         if (q.row !== p.row || q.token - next > part.distance) continue
         const key = p.row * 65536 + p.token
         if (!matches.has(key) || q.end < matches.get(key).end) {
