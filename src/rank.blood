@@ -1,0 +1,108 @@
+namespace lantern
+
+pub struct Contribution {
+    clause: u64
+    count: u64
+    df: u64
+    rarity: u64
+    boost: u64
+    points: u64
+}
+
+pub struct Hit {
+    row: u64
+    score: u64 = 0
+    start: u64 = 0
+    stop: u64 = 0
+    proof: Vec<Contribution> = []
+}
+
+pub struct Results {
+    total: u64
+    hits: Vec<Hit> = []
+}
+
+struct Weight {
+    df: u64
+    rarity: u64
+    boost: u64
+}
+
+fn rarity(rows: u64, df: u64) -> u64 {
+    let fraction = ((2 * rows + 2) << 30) / (2 * df + 1)
+    let weight: u64 = 0
+    while fraction >= 0x80000000 {
+        fraction >>= 1
+        weight += 1024
+    }
+    for i in 0..10 {
+        fraction = (fraction * fraction) >> 30
+        if fraction >= 0x80000000 {
+            fraction >>= 1
+            weight += 512u64 >> i
+        }
+    }
+    if weight == 0 { 1u64 } else { weight }
+}
+
+fn points(idf: u64, tf: u64, boost: u64, length: u64, words: u64, rows: u64) -> u64 {
+    let numerator = idf * tf * 22 * words * boost
+    let denominator = 4 * ((10 * tf + 3) * words + 9 * length * rows)
+    let value = (numerator + denominator / 2) / denominator
+    if value == 0 { 1u64 } else { value }
+}
+
+fn weights(index: Index, query: Query, results: Evaluation) -> Vec<Weight> {
+    let out: Vec<Weight> = []
+    for i in 0..query.clauses.len() {
+        let df = results.groups[i].len()
+        let n = query.clauses[i].value.split(" ").len()
+        let boost = if n > 4 { 7u64 } else { 3 + n }
+        out.push(Weight { df, rarity: rarity(index.lines.len(), df), boost })
+    }
+    out
+}
+
+fn rank_row(index: Index, matches: Evaluation, factors: Vec<Weight>, mut offsets: Vec<u64>, selected: u64) -> Hit {
+    let row = selected >> 32
+    let hit = Hit { row }
+    let mask = selected & 0xffffffff
+    let best: u64 = 0
+    let length = index.lines[row].length
+    for i in 0..factors.len() {
+        if (mask & (1u64 << i)) == 0 { continue }
+        let groups = matches.groups[i]
+        let cursor = offsets[i]
+        while line_id(groups[cursor]) < row { cursor += 1 }
+        offsets[i] = cursor
+        let group = groups[cursor]
+        let tf = token_id(group)
+        let w = factors[i]
+        let amount = points(w.rarity, tf, w.boost, length, index.tokens, index.lines.len())
+        hit.proof.push(Contribution {
+            clause: i, count: tf, df: w.df, rarity: w.rarity, boost: w.boost, points: amount,
+        })
+        hit.score += amount
+        if amount > best || (amount == best && byte_start(group) < hit.start) {
+            best = amount
+            hit.start = byte_start(group)
+            hit.stop = byte_end(group)
+        }
+    }
+    hit
+}
+
+pub fn search(index: Index, query: Query, limit: u64) -> Results fails { Problem } {
+    if limit == 0 || limit > 100 { fail Problem { why: "expected a result limit of 1..100" } }
+    let matches = evaluate(index, query)?
+    let result = Results { total: matches.rows.len() }
+    let factors = weights(index, query, matches)
+    let offsets: Vec<u64> = []
+    for i in 0..factors.len() { offsets.push(0) }
+    for selected in matches.rows {
+        let hit = rank_row(index, matches, factors, mut offsets, selected)
+        retain(mut result.hits, hit, limit)
+    }
+    finish_heap(mut result.hits)
+    result
+}

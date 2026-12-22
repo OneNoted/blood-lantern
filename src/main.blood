@@ -1,6 +1,7 @@
 namespace lantern
 
 const HELP: str = """
+    lantern search [--limit N] [--explain] QUERY FILE...
     lantern concord PHRASE FILE...
     lantern count QUERY FILE...
     lantern plan QUERY
@@ -58,6 +59,7 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
         std.sys.Stdio.println(HELP)
         return 0u8
     }
+    if args[0] == "search" { return search_files(args)? }
     if args[0] == "terms" && args.len() == 2 {
         for word in tokenize(args[1]) {
             std.sys.Stdio.println("${word.start}..${word.stop}\t${visible(word.key)}")

@@ -1,0 +1,68 @@
+namespace lantern
+
+struct SearchOptions {
+    limit: u64 = 10
+    explain: bool = false
+    next: u64 = 1
+}
+
+fn result_limit(text: str) -> u64 fails { Problem } {
+    let bad = Problem { why: "expected a result limit of 1..100" }
+    if text.len == 0 || text.len > 3 { fail bad }
+    let n: u64 = 0
+    for c in text.bytes() {
+        if c < 48 || c > 57 { fail bad }
+        n = n * 10 + c.to_u64() - 48
+    }
+    if n < 1 || n > 100 { fail bad }
+    n
+}
+
+fn search_options(args: Vec<str>) -> SearchOptions fails { Problem } {
+    let opts = SearchOptions {}
+    let limited = false
+    while opts.next < args.len() && args[opts.next].starts_with("--") {
+        let key = args[opts.next]
+        opts.next += 1
+        if key == "--" { break }
+        if key == "--explain" && !opts.explain { opts.explain = true }
+        else if key == "--limit" && !limited {
+            if opts.next == args.len() { fail Problem { why: "missing value for --limit" } }
+            opts.limit = result_limit(args[opts.next])?
+            opts.next += 1
+            limited = true
+        } else { fail Problem { why: "unknown or repeated option $key" } }
+    }
+    opts
+}
+
+fn result_text(index: Index, query: Query, result: Results, explain: bool) -> str {
+    let output = "matches=${result.total} shown=${result.hits.len()}"
+    if explain {
+        output.push(" lines=${index.lines.len()} tokens=${index.tokens}")
+        output.push("\n${visible(plan(query))}")
+    }
+    for hit in result.hits {
+        let line = index.lines[hit.row]
+        let path = visible(index.files[line.file])
+        output.push("\n$path:${line.number}:${hit.start + 1}  score=${hit.score}  ${highlight(line.text, hit)}")
+        if !explain { continue }
+        if hit.proof.len() == 0 { output.push("\n  filter match") }
+        for item in hit.proof {
+            let name = visible(describe(query.clauses[item.clause]))
+            output.push("\n  +${item.points} $name tf=${item.count} df=${item.df} length=${line.length}")
+            output.push(" idf=${item.rarity} boost=${item.boost}/4")
+        }
+    }
+    output
+}
+
+fn search_files(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let opts = search_options(args)?
+    if opts.next + 1 >= args.len() { fail Problem { why: "expected QUERY FILE..." } }
+    let query = parse_query(args[opts.next])?
+    let index = read_files(args, opts.next + 1)?
+    let result = search(index, query, opts.limit)?
+    std.sys.Stdio.println(result_text(index, query, result, opts.explain))
+    if result.total == 0 { 1u8 } else { 0u8 }
+}

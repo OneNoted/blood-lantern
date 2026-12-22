@@ -1,0 +1,34 @@
+namespace lantern
+
+struct Excerpt {
+    left: u64
+    right: u64
+}
+
+fn excerpt(text: str, hit: Hit) -> Excerpt {
+    if text.len <= 144 { return Excerpt { left: 0, right: text.len } }
+    let width = hit.stop - hit.start
+    let before = if width >= 144 { 0u64 } else if width > 96 { 144 - width } else { 48u64 }
+    let left = if hit.start > before { hit.start - before } else { 0u64 }
+    if left + 144 > text.len { left = text.len - 144 }
+    let right = left + 144
+    let bytes = text.bytes()
+    while (bytes[left] & 192) == 128 { left += 1 }
+    while right < text.len && (bytes[right] & 192) == 128 { right -= 1 }
+    Excerpt { left, right }
+}
+
+fn highlight(text: str, hit: Hit) -> str {
+    let span = excerpt(text, hit)
+    let shown = if span.left > 0 { "…" } else { "" }
+    if hit.stop > hit.start {
+        let end = if hit.stop > span.right { span.right } else { hit.stop }
+        shown.push(text[span.left..hit.start])
+        shown.push("[")
+        shown.push(text[hit.start..end])
+        shown.push("]")
+        shown.push(text[end..span.right])
+    } else { shown.push(text[span.left..span.right]) }
+    if span.right < text.len { shown.push("…") }
+    visible(shown)
+}

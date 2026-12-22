@@ -1,0 +1,43 @@
+namespace lantern
+
+fn better(a: Hit, b: Hit) -> bool {
+    a.score > b.score || (a.score == b.score && a.row < b.row)
+}
+
+fn sift_down(mut heap: Vec<Hit>, end: u64) {
+    let i: u64 = 0
+    while 2 * i + 1 < end {
+        let child = i * 2 + 1
+        if child + 1 < end && better(heap[child], heap[child + 1]) { child += 1 }
+        if !better(heap[i], heap[child]) { break }
+        heap.swap(i, child)
+        i = child
+    }
+}
+
+fn retain(mut heap: Vec<Hit>, candidate: Hit, limit: u64) {
+    if heap.len() == limit {
+        if better(candidate, heap[0]) {
+            heap[0] = candidate
+            sift_down(mut heap, limit)
+        }
+        return
+    }
+    let i = heap.len()
+    heap.push(candidate)
+    while i != 0 {
+        let parent = (i - 1) / 2
+        if !better(heap[parent], heap[i]) { break }
+        heap.swap(i, parent)
+        i = parent
+    }
+}
+
+fn finish_heap(mut heap: Vec<Hit>) {
+    let size = heap.len()
+    while size > 1 {
+        size -= 1
+        heap.swap(0, size)
+        sift_down(mut heap, size)
+    }
+}

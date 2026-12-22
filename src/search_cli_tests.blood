@@ -1,0 +1,25 @@
+namespace lantern
+
+test "search limits are bounded, options are unique and double dash protects the query" {
+    let opts = search_options(["search", "--limit", "3", "--explain", "--", "--word", "a"])?
+    assert opts.limit == 3 && opts.explain && opts.next == 5
+    for bad in [["search", "--none"], ["search", "--limit"], ["search", "--limit", "0"],
+                ["search", "--limit", "101"], ["search", "--limit", "-1"],
+                ["search", "--explain", "--explain"], ["search", "--limit", "3", "--limit", "3"]] {
+        let why = try { let _ = search_options(bad)?; "" } catch { Problem { why } => why }
+        assert why != ""
+    }
+}
+
+test "text results show matched phrases and explain complete filter-only matches" {
+    let index = shelf()?
+    let q = parse_query("ext:md OR \"red red\"")?
+    let results = search(index, q, 10)?
+    let text = result_text(index, q, results, true)
+    assert text.starts_with("matches=4 shown=4 lines=6 tokens=12")
+    assert text.contains("[red red] red")
+    assert text.contains("tf=2 df=1 length=3")
+    assert text.contains("boost=5/4")
+    assert text.ends_with("filter match")
+    assert !result_text(index, q, results, false).contains("tf=")
+}
