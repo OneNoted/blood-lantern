@@ -86,30 +86,7 @@ fn append_line(mut index: Index, line: Line, words: Vec<Word>) {
 }
 
 pub fn add_file(mut index: Index, path: str, text: str) fails { Problem } {
-    if index.files.contains(path) { fail Problem { why: "duplicate path: $path" } }
-    if index.files.len() >= 512 { fail Problem { why: "expected at most 512 files" } }
-    if text.len > FILE_LIMIT || index.size + text.len > COLLECTION_LIMIT {
-        fail Problem { why: "input exceeds byte limit: $path" }
-    }
-    if text.contains("\x00") { fail Problem { why: "NUL in $path" } }
-    let start = index.files.len()
-    let rows: Vec<Line> = []
-    let items: Vec<Vec<Word>> = []
-    let count = index.tokens
-    let number: u64 = 0
-    for raw in text.split("\n") {
-        number += 1
-        let body = std.text.strip_suffix(raw, "\r") ?? raw
-        if body.len > 65535 { fail Problem { why: "$path:$number: line exceeds 65535 bytes" } }
-        let words = tokenize(body)
-        if words.len() == 0 { continue }
-        count += words.len()
-        if count > TOKEN_LIMIT { fail Problem { why: "index exceeds $TOKEN_LIMIT words" } }
-        if index.lines.len() + rows.len() >= ROW_LIMIT { fail Problem { why: "index exceeds $ROW_LIMIT lines" } }
-        rows.push(Line { file: start, number, text: body, length: words.len() })
-        items.push(move words)
-    }
-    index.files.push(path)
-    index.size += text.len
-    for i in 0..rows.len() { append_line(mut index, rows[i], items[i]) }
+    check_capacity(index, path, text.len, 0, 0)?
+    let source = source_index(path, text)?
+    append_source(mut index, source)?
 }

@@ -1,0 +1,74 @@
+namespace lantern
+
+struct Lines {
+    raw: str
+    offset: u64 = 0
+    number: u64 = 0
+}
+
+fn next_line(mut lines: Lines, path: str) -> str fails { Problem } {
+    if lines.offset >= lines.raw.len { fail Problem { why: "missing line in $path" } }
+    let begin = lines.offset
+    let end = lines.raw.find_from("\n", begin) ?? lines.raw.len
+    lines.number += 1
+    lines.offset = end + 1
+    if end > begin && lines.raw.byte(end - 1) == 13 { end -= 1 }
+    if end - begin > 65535 { fail Problem { why: "$path:${lines.number}: line exceeds 65535 bytes" } }
+    lines.raw[begin..end]
+}
+
+fn check_capacity(index: Index, path: str, size: u64, rows: u64, tokens: u64) fails { Problem } {
+    if path.len == 0 || path.len > 4096 || path.contains("\x00") { fail Problem { why: "invalid file name" } }
+    if index.files.contains(path) { fail Problem { why: "duplicate path: $path" } }
+    if index.files.len() >= 512 { fail Problem { why: "expected at most 512 files" } }
+    if size > FILE_LIMIT || index.size + size > COLLECTION_LIMIT {
+        fail Problem { why: "input exceeds byte limit: $path" }
+    }
+    if index.lines.len() + rows > ROW_LIMIT { fail Problem { why: "index exceeds $ROW_LIMIT lines" } }
+    if index.tokens + tokens > TOKEN_LIMIT { fail Problem { why: "index exceeds $TOKEN_LIMIT words" } }
+}
+
+fn source_index(path: str, text: str) -> Index fails { Problem } {
+    let source = Index {}
+    check_capacity(source, path, text.len, 0, 0)?
+    if text.contains("\x00") { fail Problem { why: "NUL in $path" } }
+    source.files.push(path)
+    source.size = text.len
+    let cursor = Lines { raw: text }
+    while cursor.offset < text.len {
+        let body = next_line(mut cursor, path)?
+        if body.len == 0 { continue }
+        let words = tokenize(body)
+        if words.len() == 0 { continue }
+        if source.tokens + words.len() > TOKEN_LIMIT { fail Problem { why: "index exceeds $TOKEN_LIMIT words" } }
+        if source.lines.len() == ROW_LIMIT { fail Problem { why: "index exceeds $ROW_LIMIT lines" } }
+        let line = Line { file: 0, number: cursor.number, text: body, length: words.len() }
+        append_line(mut source, line, words)
+    }
+    source
+}
+
+fn append_source(mut index: Index, source: Index) fails { Problem } {
+    if source.files.len() != 1 { fail Problem { why: "expected a single source" } }
+    let path = source.files[0]
+    check_capacity(index, path, source.size, source.lines.len(), source.tokens)?
+    let file = index.files.len()
+    if file == 0 {
+        index = source
+        return
+    }
+    let shift = index.lines.len() << 48
+    index.files.push(path)
+    index.size += source.size
+    index.tokens += source.tokens
+    for line in source.lines {
+        let local = line.clone()
+        local.file = file
+        index.lines.push(move local)
+    }
+    for term in source.terms {
+        let id = term_id(mut index, term.key)
+        index.terms[id].frequency += term.frequency
+        for position in term.positions { index.terms[id].positions.push(position + shift) }
+    }
+}

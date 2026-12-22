@@ -1,0 +1,41 @@
+namespace lantern
+
+test "single-source merge translates row addresses and combines document frequency" {
+    let a = source_index("a", "echo\n\n echo dog")?
+    let b = source_index("b", "DOG echo echo\r\necho")?
+    let whole = Index {}
+    append_source(mut whole, a)?
+    append_source(mut whole, source_index("blank", "\n\r\n")?)?
+    append_source(mut whole, b)?
+    assert whole.files.len() == 3 && whole.lines.len() == 4 && whole.tokens == 7
+    assert whole.lines[2].file == 2 && whole.lines[2].number == 1
+    assert whole.terms[0].frequency == 4 && whole.terms[1].frequency == 2
+    assert concord(whole, "echo echo")?[0] == pack(2, 1, 4, 13)
+    assert concord(whole, "dog dog")?.len() == 0
+    assert b.lines[0].file == 0 && b.terms[0].positions[0] == pack(0, 0, 0, 3)
+}
+
+test "each rejected source leaves all prior rows, identifiers and token totals intact" {
+    let index = source_index("a", "prior rows")?
+    let huge = "ab"
+    for i in 0..15 { huge = "$huge$huge" }
+    for text in ["good\nab\x00c", "one\ntwo\n$huge"] {
+        let rejected = try { add_file(mut index, "bad", text)?; false } catch { Problem { .. } => true }
+        assert rejected
+        assert summary(index) == "files=1 bytes=10 lines=1 tokens=2 terms=2"
+        assert concord(index, "good")?.len() == 0
+    }
+    let repeated = try { append_source(mut index, source_index("a", "after")?)?; false }
+        catch { Problem { .. } => true }
+    assert repeated && index.tokens == 2
+}
+
+test "streamed physical lines keep a final unterminated word after thousands of blanks" {
+    let gap = "\r\n"
+    for i in 0..11 { gap = "$gap$gap" }
+    let text = "one$gap${gap}last\r"
+    let index = source_index("one", text)?
+    assert index.lines.len() == 2
+    assert index.lines[1].number == 4097 && index.lines[1].text == "last"
+    assert index.size == text.len
+}
