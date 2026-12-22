@@ -8,8 +8,8 @@ const HELP: str = """
     lantern scan INDEX ROOT [--ext LIST] [--dry-run]
     lantern sync INDEX ROOT [--ext LIST] [--dry-run] [--prune]
     lantern update INDEX [--dry-run] [--drop LABEL] [--stdin LABEL] [FILE...]
-    lantern sources INDEX [--json]
-    lantern show INDEX LABEL
+    lantern sources [--collection] INDEX [--project NAME] [--json]
+    lantern show [--collection] INDEX LABEL
     lantern verify INDEX
     lantern export [--collection] INDEX OUTPUT.html [--title TITLE] [--query QUERY]
     lantern outline [--json] [--index INDEX] [FILE...]
@@ -110,11 +110,7 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
         std.sys.Stdio.println(update_archive(args)?)
         return 0u8
     }
-    if args[0] == "sources" && (args.len() == 2 || (args.len() == 3 && args[2] == "--json")) {
-        std.sys.Stdio.println(source_list(read_archive(args[1])?, args.len() == 3))
-        return 0u8
-    }
-    if args[0] == "show" && args.len() == 3 { return show_source(read_archive(args[1])?, args[2])? }
+    if args[0] == "sources" || args[0] == "show" { return inspect_sources(args)? }
     if args[0] == "verify" && args.len() == 2 {
         let index = materialize(read_archive(args[1])?, true)?
         std.sys.Stdio.println("verified ${summary(index)}")

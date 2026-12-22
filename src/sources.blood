@@ -1,18 +1,62 @@
 namespace lantern
 
-fn source_list(archive: Archive, json: bool) -> str {
-    let rows: Vec<str> = []
+struct SourceRequest {
+    path: str
+    collection: bool = false
+    label: str = ""
+    project: str = ""
+    json: bool = false
+}
+
+fn source_request(args: Vec<str>) -> SourceRequest fails { Problem } {
+    let collection = args.len() > 1 && args[1] == "--collection"
+    let pos = if collection { 2u64 } else { 1u64 }
+    if pos >= args.len() || args[pos] == "" { fail Problem { why: "expected a snapshot path" } }
+    let req = SourceRequest { path: args[pos], collection }
+    let i = pos + 1
+    if args[0] == "show" {
+        if i + 1 != args.len() || args[i] == "" { fail Problem { why: "expected one source label" } }
+        req.label = args[i]
+        return req
+    }
+    while i < args.len() {
+        let flag = args[i]
+        i += 1
+        if flag == "--json" && !req.json { req.json = true }
+        else if flag == "--project" && req.project == "" {
+            if i == args.len() || args[i] == "" || (args[i].contains("/") && args[i] != "/") {
+                fail Problem { why: "expected one top-level directory name" }
+            }
+            req.project = args[i]
+            i += 1
+        } else { fail Problem { why: "unknown or repeated source option $flag" } }
+    }
+    req
+}
+
+fn append_catalog(mut output: str, archive: Archive, req: SourceRequest) fails { Problem } {
     for source in archive.entries {
-        if json {
-            let item = "{\"path\":${quote(source.path)},\"bytes\":${source.text.len},\"stored\":${source.data.len()}"
-            item.push(",\"lines\":${source.rows},\"tokens\":${source.tokens}}")
-            rows.push(item)
+        if req.project != "" && project_name(source.path) != req.project { continue }
+        if output.len > 0 { output.push(if req.json { "," } else { "\n" }) }
+        if req.json {
+            output.push("{\"path\":${quote(source.path)},\"bytes\":${source.text.len},\"stored\":${source.data.len()}")
+            output.push(",\"lines\":${source.rows},\"tokens\":${source.tokens}}")
         } else {
             let path = visible(source.path)
-            rows.push("$path  bytes=${source.text.len} lines=${source.rows} tokens=${source.tokens} stored=${source.data.len()}")
+            output.push("$path  bytes=${source.text.len} lines=${source.rows} tokens=${source.tokens} stored=${source.data.len()}")
         }
+        if output.len > ARCHIVE_LIMIT { fail Problem { why: "listing exceeds 16 MiB, use --project" } }
     }
-    if json { "[${std.text.join(rows, ",")}]" } else { std.text.join(rows, "\n") }
+}
+
+fn list_frame(items: str, json: bool) -> str {
+    if json { "[$items]" } else { items }
+}
+
+fn source_list(archive: Archive, req: SourceRequest) -> str fails { Problem } {
+    let output = ""
+    append_catalog(mut output, archive, req)?
+    list_frame(output, req.json)
 }
 
 fn safe_terminal(text: str) -> bool {
@@ -25,14 +69,7 @@ fn safe_terminal(text: str) -> bool {
     true
 }
 
-fn show_source(archive: Archive, path: str) -> u8 needs { std.sys.Stdio } fails { Problem, std.sys.IoError } {
-    if archive.paths.index_of(path) is .Some(id) {
-        let text = archive.entries[id].text
-        if std.sys.Stdio.is_tty(1) && !safe_terminal(text) {
-            fail Problem { why: "source contains control bytes, redirect output to a file" }
-        }
-        std.sys.Stdio.write_out(text.bytes())?
-        return 0u8
-    }
+fn saved_source(archive: Archive, path: str) -> str fails { Problem } {
+    if archive.paths.index_of(path) is .Some(id) { return archive.entries[id].text }
     fail Problem { why: "unknown source $path" }
 }

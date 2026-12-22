@@ -6,7 +6,8 @@ from tempfile import TemporaryDirectory
 
 from archive import check, envelope, integer, segment
 from support import ROOT, invoke, lantern
-from trees import put
+from trees import encoded, put
+from update import pipe
 
 
 def library(groups):
@@ -53,6 +54,18 @@ def roundtrip(folder):
     assert "packs=3 files=5" in lantern("verify", "--collection", path)
     invoke(*args, expected=2)
     assert path.read_bytes() == raw
+    flat = folder / "flat.lnt"
+    flat.write_bytes(encoded(papers))
+    for label, source in files:
+        (root / label).unlink()
+        assert pipe("show", "--collection", path, label, raw=b"") == source
+    for extra in [[], ["--json"], ["--project", "."], ["--project", "high", "--json"], ["--project", "absent"]]:
+        assert lantern("sources", "--collection", path, *extra) == lantern("sources", flat, *extra)
+    assert [row["path"] for row in json.loads(lantern("sources", "--collection", path, "--json",
+                                                       "--project", "high"))] == ["high/log.md"]
+    for label in ["../entry.txt", "a", "missing.txt", "雪.txt"]:
+        result = invoke("show", "--collection", path, label, expected=2)
+        assert not result.stdout and "unknown source" in result.stderr
     for entry, labels in zip(listing, groups):
         start = entry["offset"]
         extracted = folder / "extracted.lnt"
@@ -64,6 +77,7 @@ def roundtrip(folder):
         broken[position] ^= 1
         path.write_bytes(broken)
         invoke("verify", "--collection", path, expected=2)
+        assert not invoke("sources", "--collection", path, "--json", expected=2).stdout
     for invalid in [raw[:-1], raw + b"x", raw[:7], library(groups[::-1])[0], library(groups * 2)[0]]:
         path.write_bytes(invalid)
         invoke("verify", "--collection", path, expected=2)
@@ -89,6 +103,7 @@ def capacity(folder):
     assert "packs=5 files=513" in lantern("collect", path, root)
     assert path.read_bytes() == library([files[i:i + 128] for i in range(0, 513, 128)])[0]
     assert "lines=513 tokens=1026" in lantern("verify", "--collection", path)
+    assert len(json.loads(lantern("sources", "--collection", path, "--json"))) == len(files)
 
 
 if __name__ == "__main__":

@@ -3,10 +3,41 @@ namespace lantern
 test "inspect stored source lengths without confusing control bytes with new rows" {
     let archive = Archive {}
     include_source(mut archive, encode_source("west\thall", "K K\n")?)?
-    assert source_list(archive, true).starts_with("[{\"path\":\"west\\u0009hall\",\"bytes\":6,")
-    assert source_list(archive, false).starts_with("west hall  bytes=6 lines=1 tokens=2")
-    assert source_list(Archive {}, true) == "[]"
+    let req = SourceRequest { path: "saved", json: true }
+    assert source_list(archive, req)?.starts_with("[{\"path\":\"west\\u0009hall\",\"bytes\":6,")
+    assert source_list(archive, SourceRequest { path: "saved" })?.starts_with("west hall  bytes=6 lines=1 tokens=2")
+    assert source_list(Archive {}, req)? == "[]"
     assert safe_terminal("one\tÅngström\r\n三")
     assert !safe_terminal("bad\x1b[0m")
     assert !safe_terminal("bad\xc2\x9b")
+}
+
+test "source selectors require one exact stored label or a project filter" {
+    let list = source_request(["sources", "--collection", "shelf", "--project", "Rail east", "--json"])?
+    assert list.collection && list.path == "shelf" && list.project == "Rail east" && list.json
+    let single = source_request(["show", "book", "Rail/entry.md"])?
+    assert !single.collection && single.label == "Rail/entry.md"
+    for args in [["sources"], ["sources", "--collection"], ["show", "only"], ["show", "a", ""],
+        ["show", "--collection", "a", "label", "extra"], ["sources", "book", "--project", "A/B"],
+        ["sources", "book", "--project"], ["sources", "book", "--project", ""],
+        ["sources", "book", "--json", "--json"], ["sources", "book", "--project", "x", "--project", "y"]] {
+        let why = try { let _ = source_request(args)?; "" } catch { Problem { why } => why }
+        assert why != ""
+    }
+}
+
+test "source lists cross pack boundaries with a single JSON frame" {
+    let first = one_pack("a/b.md", "")?
+    let second = one_pack("a/c.txt", "\r\nraw")?
+    let third = one_pack("a-old/d.txt", "skip")?
+    let req = source_request(["sources", "--collection", "shelf", "--json", "--project", "a"])?
+    let items = ""
+    for archive in [first, second, third] { append_catalog(mut items, archive, req)? }
+    let listing = list_frame(items, true)
+    assert listing.starts_with("[{\"path\":\"a/b.md\"")
+    assert listing.contains("},{\"path\":\"a/c.txt\"")
+    assert !listing.contains("a-old") && listing.ends_with("}]")
+    assert saved_source(second, "a/c.txt")? == "\r\nraw"
+    let missing = try { let _ = saved_source(third, "d.txt")?; false } catch { Problem { .. } => true }
+    assert missing
 }
