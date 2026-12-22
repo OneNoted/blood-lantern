@@ -1,0 +1,46 @@
+namespace lantern
+
+fn read_archive(path: str) -> Archive needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let info = std.sys.Fs.stat(path)?
+    if !(info.kind is .File) { fail Problem { why: "expected a regular index file: $path" } }
+    if info.len > ARCHIVE_LIMIT { fail Problem { why: "archive exceeds 16 MiB: $path" } }
+    open_archive(std.sys.Fs.read(path)?)?
+}
+
+fn create_archive(path: str, data: std.bytes.Bytes) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let handle = std.sys.Fs.open(path, .CreateNew)?
+    try {
+        std.sys.Fs.write_all(handle, data.view_of())?
+        std.sys.Fs.sync(handle)?
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Fs.close(handle)?
+            std.sys.Fs.remove(path)?
+            fail std.sys.IoError { path, kind }
+        },
+    }
+    std.sys.Fs.close(handle)?
+}
+
+fn archive_summary(archive: Archive, bytes: u64) -> str {
+    "files=${archive.paths.len()} bytes=${archive.size} lines=${archive.rows} tokens=${archive.tokens} stored=$bytes"
+}
+
+fn build_archive(path: str, sources: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    if std.sys.Fs.exists(path)? { fail Problem { why: "output already exists: $path" } }
+    if sources.len() == 0 { fail Problem { why: "expected at least one source" } }
+    let archive = Archive {}
+    for name in sources {
+        let source = encode_source(name, read_source(name)?)?
+        include_source(mut archive, source)?
+    }
+    let data = archive_bytes(archive)?
+    create_archive(path, data)?
+    "built ${archive_summary(archive, data.len())}"
+}
+
+fn load_input(opts: SearchOptions, args: Vec<str>, first: u64) -> Index needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    if opts.archive == "" { return read_files(args, first)? }
+    if first != args.len() { fail Problem { why: "cannot combine --index with source files" } }
+    materialize(read_archive(opts.archive)?, false)?
+}
