@@ -49,6 +49,14 @@ select, #group-filter {
 .hit-scope { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .result-pages .small { min-width: 38px; font-size: 17px; padding-block: 2px }
 .source-header { padding-block: 14px }
+#symbol-tools {
+  display: flex; align-items: center; gap: 8px; padding: 8px 26px; border-bottom: 1px solid var(--rule);
+  font-size: 13px; color: var(--soft); background: var(--panel);
+}
+#symbol-name { flex: 1; max-width: 24em; font: 13px var(--mono) }
+#symbol-tools button { white-space: nowrap; background: var(--paper); color: var(--accent) }
+#symbol-tools button span { font-variant-numeric: tabular-nums; margin-left: 2px }
+#symbol-tools button:enabled:hover { background: var(--selected) }
 #evidence { flex: none; background: #edf5f0; border-bottom: 1px solid var(--rule); max-height: 42%; overflow: auto; overscroll-behavior: contain }
 #evidence summary {
   position: sticky; top: 0; background: #edf5f0;
@@ -99,7 +107,9 @@ select, #group-filter {
   .identity { max-width: calc(100% - 85px) }
   #find { flex: 1 1 100%; order: 2 }
   #workspace.searching { grid-template-columns: minmax(314px, 42vw) minmax(0, 1fr) }
-  #evidence summary { padding-inline: 16px }
+  #evidence summary, #symbol-tools { padding-inline: 16px }
+  #symbol-tools label { display: none }
+  #symbol-tools .small { padding: 6px; font-size: 12px }
   #explanation { padding-inline: 16px }
 }
 @media (max-width: 680px) {
@@ -108,6 +118,8 @@ select, #group-filter {
   .query-box { padding-left: 10px; gap: 7px }
   .query-box svg, .query-box kbd { display: none }
   #query, #group-filter { font-size: 16px }
+  #symbol-tools { gap: 5px; padding-inline: 10px; flex-wrap: wrap }
+  #symbol-name { min-width: 70px }
   #submit-query { padding-inline: 10px }
   .source-header { padding-inline: 12px; gap: 10px }
   .source-title { gap: 8px }

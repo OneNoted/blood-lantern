@@ -154,6 +154,42 @@ const LanternSource = (() => {
       scroll.scrollLeft = mark && mark.offsetLeft > scroll.clientWidth - 60 ? Math.max(0, mark.offsetLeft - 110) : 0
     }
 
+    const names = get("symbol-name")
+    let symbols = []
+
+    function symbolCounts() {
+      const symbol = symbols[names.selectedIndex]
+      if (!symbol) return
+      const searchable = !/[\u0000-\u001f]/.test(symbol.name) && encoder.encode(JSON.stringify(symbol.name)).length <= 1020
+      for (const [action, sites] of [["def", symbol.definitions], ["ref", symbol.references]]) {
+        const button = get("show-" + action + "s")
+        get(action + "-count").textContent = number(sites.count)
+        button.disabled = !searchable || !sites.count
+        button.title = !searchable ? "This name exceeds the query limits"
+          : sites.count ? "First site · " + sites.path + " · line " + number(sites.line) : "No recorded sites"
+      }
+    }
+
+    function symbolTools() {
+      const report = LanternSearch.links(index, state.file.id, state.line)
+      const panel = get("symbol-tools")
+      symbols = report.symbols
+      panel.hidden = !symbols.length
+      if (panel.hidden) return
+      const entries = symbols.map(item => new Option(item.name, item.name))
+      if (report.distinct > symbols.length) {
+        const extra = new Option("Showing the first " + symbols.length + " of " + number(report.distinct))
+        extra.disabled = true
+        entries.push(extra)
+      }
+      names.replaceChildren(...entries)
+      const match = symbols.find(item => state.spans.some(([a, b]) => item.start < b && item.end > a))
+      if (match) names.value = match.name
+      symbolCounts()
+    }
+
+    names.addEventListener("change", symbolCounts)
+
     function open(id, target, spans = null, keepPage = false) {
       const file = index.files[id]
       if (!file) return
@@ -167,6 +203,7 @@ const LanternSource = (() => {
       document.body.dataset.panel = "source"
       get("evidence").hidden = true
       state.spans = spans ?? (file.lines && inspect ? inspect(file, line, keepPage) : [])
+      symbolTools()
       showPage()
       if (state.mode !== "matches" && (changed || state.mode === "outline")) library()
     }

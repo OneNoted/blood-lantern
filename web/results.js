@@ -302,6 +302,13 @@ const LanternResults = (() => {
       regroup()
     }
 
+    for (const kind of ["def", "ref"]) {
+      get("show-" + kind + "s").addEventListener("click", () => {
+        field.value = kind + ":" + JSON.stringify(get("symbol-name").value)
+        run()
+      })
+    }
+
     tab.addEventListener("click", () => {
       source.switchList("matches")
       if (chosen >= 0) select(chosen)

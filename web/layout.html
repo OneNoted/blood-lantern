@@ -85,6 +85,12 @@
         <button id="wrapping" type="button" class="small" aria-pressed="true" title="Wrap long lines">Wrap</button>
       </div>
     </div>
+    <div id="symbol-tools" hidden>
+      <label for="symbol-name">Symbol</label>
+      <select id="symbol-name" aria-label="Blood symbol on this line"></select>
+      <button id="show-defs" type="button" class="small">Definitions <span id="def-count"></span></button>
+      <button id="show-refs" type="button" class="small">References <span id="ref-count"></span></button>
+    </div>
     <details id="evidence" hidden>
       <summary><span id="match-location"></span><span id="points"></span></summary>
       <div id="explanation"></div>
@@ -121,5 +127,6 @@
   </dl>
   <p class="shortcuts"><kbd>/</kbd> search <kbd>J</kbd> next <kbd>K</kbd> previous <kbd>G</kbd> go to line <kbd>?</kbd> guide</p>
   <p>Select a source line number to see why it matched or was excluded. Use the arrow keys on a line number to inspect adjacent lines.</p>
+  <p>On a Blood line, choose a symbol and search its definitions or references. Counts include repeated sites in every project.</p>
   <p class="muted">Search stays in this page. The exported file includes complete source text and paths.</p>
 </dialog>

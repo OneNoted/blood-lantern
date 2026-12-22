@@ -258,6 +258,53 @@ const LanternSearch = ((language, reader) => {
     return info
   }
 
+  const totals = new WeakMap()
+
+  function siteTotals(index, sites) {
+    if (totals.has(sites)) return totals.get(sites)
+    const result = {definitions: {count: 0}, references: {count: 0}}
+    for (const point of sites) {
+      const item = point.declaration ? result.definitions : result.references
+      if (item.count++ === 0) {
+        const owner = index.rows[point.row]
+        Object.assign(item, {path: index.files[owner.file].path, line: owner.number,
+                             start: point.start, end: point.end})
+      }
+    }
+    totals.set(sites, result)
+    return result
+  }
+
+  function locate(index, id, n) {
+    return lowerBound(index.rows, line => line.file > id || line.file === id && line.number >= n)
+  }
+
+  function links(index, id, n) {
+    const file = index.files[id]
+    const row = locate(index, id, n)
+    const line = index.rows[row]
+    if (!file?.path.toLowerCase().endsWith(".blood") || !line || line.number !== n || line.file !== id) {
+      return {distinct: 0, symbols: []}
+    }
+    const names = new Set(reader.rowText(index, line).match(/[A-Za-z_][A-Za-z_0-9]*/g))
+    const scope = index.scopes[line.scope]
+    if (scope?.first === n) names.add(scope.name)
+    const candidates = []
+    for (const name of names) {
+      const sites = index.symbols.get(name)
+      if (!sites) continue
+      const first = lowerBound(sites, point => point.row >= row)
+      const point = sites.at(first)
+      if (point?.row !== row) continue
+      const local = lowerBound(sites, point => point.row > row) - first
+      candidates.push({name, local, start: point.start, end: point.end})
+    }
+    candidates.sort((a, b) => a.start - b.start)
+    const symbols = candidates.slice(0, 100)
+    for (const item of symbols) Object.assign(item, siteTotals(index, index.symbols.get(item.name)))
+    return {distinct: candidates.length, symbols}
+  }
+
   function decisionSteps(root, facts) {
     const steps = []
     function visit(node) {
@@ -332,7 +379,7 @@ const LanternSearch = ((language, reader) => {
       if (!Number.isInteger(number) || number < 1 || number > file.lines) throw new RangeError("No such physical line.")
       const trace = {status: "unindexed", total: hits.length, lines: index.rows.length, tokens: index.tokens,
                      plan: query.plan, source: null, clauses: [], steps: []}
-      const row = lowerBound(index.rows, line => line.file > id || line.file === id && line.number >= number)
+      const row = locate(index, id, number)
       const line = index.rows[row]
       if (!line || line.file !== id || line.number !== number) {
         const [raw] = reader.sourceLines(file, number, 1)
@@ -366,7 +413,7 @@ const LanternSearch = ((language, reader) => {
     return {query, hits, explain, marks, inspect}
   }
 
-  return {search, vocabulary, project}
+  return {search, vocabulary, project, links}
 })(typeof module === "undefined" ? LanternQuery : require("./query.js"),
    typeof module === "undefined" ? LanternReader : require("./reader.js"))
 
