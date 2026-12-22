@@ -59,13 +59,17 @@ fn hit_json(index: Index, query: Query, hit: Hit, explain: bool, radius: u64) ->
     output
 }
 
-pub fn result_json(index: Index, query: Query, result: Results, explain: bool) -> str {
-    let output = "{\"total\":${result.total}"
+fn frame_json(query: Query, total: u64, rows: u64, tokens: u64, hits: Vec<str>, explain: bool) -> str {
+    let output = "{\"total\":$total"
     if explain {
-        output.push(",\"lines\":${index.lines.len()},\"tokens\":${index.tokens},\"plan\":${quote(plan(query))}")
+        output.push(",\"lines\":$rows,\"tokens\":$tokens,\"plan\":${quote(plan(query))}")
     }
-    let hits: Vec<str> = []
-    for hit in result.hits { hits.push(hit_json(index, query, hit, explain, result.context)) }
     output.push(",\"hits\":[${std.text.join(hits, ",")}]}")
     output
+}
+
+pub fn result_json(index: Index, query: Query, result: Results, explain: bool) -> str {
+    let hits: Vec<str> = []
+    for hit in result.hits { hits.push(hit_json(index, query, hit, explain, result.context)) }
+    frame_json(query, result.total, index.lines.len(), index.tokens, hits, explain)
 }

@@ -1,0 +1,47 @@
+namespace lantern
+
+test "distributed scoring uses document frequency and mean length over the full corpus" {
+    let a = source_index("a.txt", "a a\nb\nc c")?
+    let b = source_index("b.txt", "b a c\nc b\nb b\nb c")?
+    let query = parse_query("a OR b OR \"b c\"")?
+    let left = evaluate(a, query)?
+    let right = evaluate(b, query)?
+    let stats = corpus(query)
+    count_terms(mut stats, a, left)
+    count_terms(mut stats, b, right)
+    assert stats.rows == 7 && stats.tokens == 14 && stats.df == [2u64, 5u64, 1u64]
+    let global = weights(stats, query)
+    let top = ranked_rows(a, left, global, 3)
+    let all = Index {}
+    append_source(mut all, a)?
+    append_source(mut all, b)?
+    let ordinary = search(all, query, 10)?
+    assert ordinary.total == 6 && top.total == 2
+    for hit in top.hits {
+        let found = false
+        for other in ordinary.hits {
+            if hit.row == other.row {
+                assert hit.score == other.score && proof_json(query, hit) == proof_json(query, other)
+                found = true
+            }
+        }
+        assert found
+    }
+    assert top.hits[0].score != search(a, query, 3)?.hits[0].score
+}
+
+test "collection arithmetic preserves large fixed point scores" {
+    let idf = rarity(2097152, 1)
+    assert idf == 20904
+    assert points(idf, 65535, 8, 65535, 8388608, 2097152) == 75083
+}
+
+test "packed top lists merge in stable global order and discard later ties first" {
+    let prior = [RankedLine { score: 9, body: "a" }, RankedLine { score: 5, body: "b" }]
+    let later = [RankedLine { score: 10, body: "c" }, RankedLine { score: 5, body: "d" }]
+    let top = merge_top(prior, later, 3)
+    assert top.len() == 3 && top[0].body == "c" && top[1].body == "a" && top[2].body == "b"
+    assert merge_top(prior, later, 1)[0].body == "c"
+    assert merge_top([], later, 8).len() == 2
+    assert merge_top(prior, [], 1)[0].body == "a"
+}

@@ -55,27 +55,27 @@ fn points(idf: u64, tf: u64, boost: u64, length: u64, words: u64, rows: u64) -> 
     if value == 0 { 1u64 } else { value }
 }
 
-fn weights(index: Index, query: Query, results: Evaluation) -> Vec<Weight> {
-    let out: Vec<Weight> = []
+fn weights(stats: Corpus, query: Query) -> Ranking {
+    let out = Ranking { rows: stats.rows, tokens: stats.tokens }
     for i in 0..query.clauses.len() {
-        let df = results.groups[i].len()
+        let df = stats.df[i]
         let clause = query.clauses[i]
         let n = if clause.field == "text" { clause.value.split(" ").len() }
             else if spacing(clause.field) { 2u64 }
             else { 1u64 }
         let boost = if clause.field == "def" { 8u64 } else if n > 4 { 7u64 } else { 3 + n }
-        out.push(Weight { df, rarity: rarity(index.lines.len(), df), boost })
+        out.factors.push(Weight { df, rarity: rarity(stats.rows, df), boost })
     }
     out
 }
 
-fn rank_row(index: Index, matches: Evaluation, factors: Vec<Weight>, mut offsets: Vec<u64>, selected: u64) -> Hit {
+fn rank_row(index: Index, matches: Evaluation, ranking: Ranking, mut offsets: Vec<u64>, selected: u64) -> Hit {
     let row = selected >> 32
     let hit = Hit { row }
     let mask = selected & 0xffffffff
     let best: u64 = 0
     let length = index.lines[row].length
-    for i in 0..factors.len() {
+    for i in 0..ranking.factors.len() {
         if (mask & (1u64 << i)) == 0 { continue }
         let groups = matches.groups[i]
         let cursor = offsets[i]
@@ -83,8 +83,8 @@ fn rank_row(index: Index, matches: Evaluation, factors: Vec<Weight>, mut offsets
         offsets[i] = cursor
         let group = groups[cursor]
         let tf = token_id(group)
-        let w = factors[i]
-        let amount = points(w.rarity, tf, w.boost, length, index.tokens, index.lines.len())
+        let w = ranking.factors[i]
+        let amount = points(w.rarity, tf, w.boost, length, ranking.tokens, ranking.rows)
         hit.proof.push(Contribution {
             clause: i, count: tf, df: w.df, rarity: w.rarity, boost: w.boost, points: amount,
         })
@@ -98,17 +98,22 @@ fn rank_row(index: Index, matches: Evaluation, factors: Vec<Weight>, mut offsets
     hit
 }
 
-pub fn search(index: Index, query: Query, limit: u64) -> Results fails { Problem } {
-    if limit == 0 || limit > 100 { fail Problem { why: "expected a result limit of 1..100" } }
-    let matches = evaluate(index, query)?
+fn ranked_rows(index: Index, matches: Evaluation, ranking: Ranking, limit: u64) -> Results {
     let result = Results { total: matches.rows.len() }
-    let factors = weights(index, query, matches)
     let offsets: Vec<u64> = []
-    for i in 0..factors.len() { offsets.push(0) }
+    for i in 0..ranking.factors.len() { offsets.push(0) }
     for selected in matches.rows {
-        let hit = rank_row(index, matches, factors, mut offsets, selected)
+        let hit = rank_row(index, matches, ranking, mut offsets, selected)
         retain(mut result.hits, hit, limit)
     }
     finish_heap(mut result.hits)
     result
+}
+
+pub fn search(index: Index, query: Query, limit: u64) -> Results fails { Problem } {
+    if limit == 0 || limit > 100 { fail Problem { why: "expected a result limit of 1..100" } }
+    let matches = evaluate(index, query)?
+    let stats = corpus(query)
+    count_terms(mut stats, index, matches)
+    ranked_rows(index, matches, weights(stats, query), limit)
 }

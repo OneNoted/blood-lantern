@@ -56,30 +56,38 @@ fn search_options(args: Vec<str>) -> SearchOptions fails { Problem } {
     opts
 }
 
-fn result_text(index: Index, query: Query, result: Results, explain: bool) -> str {
-    let output = "matches=${result.total} shown=${result.hits.len()}"
+fn text_header(query: Query, total: u64, shown: u64, rows: u64, tokens: u64, explain: bool) -> str {
+    let output = "matches=$total shown=$shown"
     if explain {
-        output.push(" lines=${index.lines.len()} tokens=${index.tokens}")
+        output.push(" lines=$rows tokens=$tokens")
         output.push("\n${visible(plan(query))}")
     }
-    for hit in result.hits {
-        let line = index.lines[hit.row]
-        let path = visible(index.files[line.file])
-        output.push("\n$path:${line.number}:${hit.start + 1}  score=${hit.score}")
-        if result.context > 0 { output.push(context_text(index, hit, result.context)) }
-        else { output.push("  ${highlight(line.text, hit)}") }
-        if !explain { continue }
-        if line.scope != NO_SCOPE {
-            let item = index.scopes[line.scope]
-            output.push("\n  ${scope_label(item)} lines=${item.first}..${item.last}")
-        }
-        if hit.proof.len() == 0 { output.push("\n  filter match") }
-        for item in hit.proof {
-            let name = visible(describe(query.clauses[item.clause]))
-            output.push("\n  +${item.points} $name tf=${item.count} df=${item.df} length=${line.length}")
-            output.push(" idf=${item.rarity} boost=${item.boost}/4")
-        }
+    output
+}
+
+fn hit_text(index: Index, query: Query, hit: Hit, explain: bool, radius: u64) -> str {
+    let line = index.lines[hit.row]
+    let path = visible(index.files[line.file])
+    let output = "\n$path:${line.number}:${hit.start + 1}  score=${hit.score}"
+    if radius > 0 { output.push(context_text(index, hit, radius)) }
+    else { output.push("  ${highlight(line.text, hit)}") }
+    if !explain { return output }
+    if line.scope != NO_SCOPE {
+        let item = index.scopes[line.scope]
+        output.push("\n  ${scope_label(item)} lines=${item.first}..${item.last}")
     }
+    if hit.proof.len() == 0 { output.push("\n  filter match") }
+    for item in hit.proof {
+        let name = visible(describe(query.clauses[item.clause]))
+        output.push("\n  +${item.points} $name tf=${item.count} df=${item.df} length=${line.length}")
+        output.push(" idf=${item.rarity} boost=${item.boost}/4")
+    }
+    output
+}
+
+fn result_text(index: Index, query: Query, result: Results, explain: bool) -> str {
+    let output = text_header(query, result.total, result.hits.len(), index.lines.len(), index.tokens, explain)
+    for hit in result.hits { output.push(hit_text(index, query, hit, explain, result.context)) }
     output
 }
 

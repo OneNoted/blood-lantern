@@ -1,0 +1,46 @@
+namespace lantern
+
+struct Corpus {
+    rows: u64 = 0
+    tokens: u64 = 0
+    df: Vec<u64> = []
+}
+
+struct Ranking {
+    rows: u64
+    tokens: u64
+    factors: Vec<Weight> = []
+}
+
+struct RankedLine {
+    score: u64
+    body: str
+}
+
+fn corpus(query: Query) -> Corpus {
+    let result = Corpus {}
+    for part in query.clauses { result.df.push(0) }
+    result
+}
+
+fn count_terms(mut stats: Corpus, index: Index, matches: Evaluation) {
+    stats.rows += index.lines.len()
+    stats.tokens += index.tokens
+    for i in 0..matches.groups.len() { stats.df[i] += matches.groups[i].len() }
+}
+
+fn merge_top(prior: Vec<RankedLine>, later: Vec<RankedLine>, limit: u64) -> Vec<RankedLine> {
+    let merged: Vec<RankedLine> = []
+    let i: u64 = 0
+    let j: u64 = 0
+    while merged.len() < limit && (i < prior.len() || j < later.len()) {
+        if i < prior.len() && (j == later.len() || prior[i].score >= later[j].score) {
+            merged.push(prior[i])
+            i += 1
+        } else {
+            merged.push(later[j])
+            j += 1
+        }
+    }
+    merged
+}
