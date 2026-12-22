@@ -15,6 +15,8 @@ mise run run -- concord --index rail.lnt 'signal box'
 
 **The archive contains every source byte and each original path.** Treat a copy like the input files, including comments, blank lines, file names and text that never appears in search results. The index is portable between working directories. A saved path is a display label. Queries and verification never open that path.
 
+You can [refresh particular sources or sync a directory](updates.md) while preserving the other segments. Use `sources INDEX` to list stored labels and `show INDEX LABEL` to read one.
+
 The maximum archive size is 16 MiB. Source names take 1 through 4096 bytes. Input limits are shared with [direct search](../README.md#find-a-phrase). Combining source files with `--index` is an error.
 
 ## Reuse a loaded index
