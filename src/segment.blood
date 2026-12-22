@@ -18,7 +18,9 @@ fn next_line(mut lines: Lines, path: str) -> str fails { Problem } {
 }
 
 fn check_budget(files: Vec<str>, path: str, incoming: u64, size: u64, rows: u64, tokens: u64) fails { Problem } {
-    if path.len == 0 || path.len > 4096 || path.contains("\x00") { fail Problem { why: "invalid file name" } }
+    if path.len == 0 || path.len > 4096 || path.contains("\x00") || !std.bytes.is_valid_utf8(path.bytes()) {
+        fail Problem { why: "invalid file name" }
+    }
     if files.contains(path) { fail Problem { why: "duplicate path: $path" } }
     if files.len() >= 512 { fail Problem { why: "expected at most 512 files" } }
     if incoming > FILE_LIMIT || size > COLLECTION_LIMIT {

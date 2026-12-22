@@ -23,4 +23,5 @@ run = [
     "python3 tests/archive.py",
     "python3 tests/session.py",
     "python3 tests/update.py",
+    "python3 tests/trees.py",
 ]

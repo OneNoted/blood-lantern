@@ -34,5 +34,7 @@ fn has_changes(old: Archive, changes: Staging) -> bool {
 
 fn change_summary(old: Archive, changes: Staging) -> str {
     let removed = old.paths.len() - changes.reused - changes.replaced
-    "added=${changes.added} replaced=${changes.replaced} dropped=$removed reused=${changes.reused} encoded=${changes.encoded}"
+    let text = "added=${changes.added} replaced=${changes.replaced} dropped=$removed reused=${changes.reused} encoded=${changes.encoded}"
+    if changes.added == 0 && removed == 0 && old.paths != changes.next.paths { text.push(" reordered=true") }
+    text
 }

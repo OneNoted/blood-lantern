@@ -2,6 +2,8 @@ namespace lantern
 
 const HELP: str = """
     lantern build INDEX FILE...
+    lantern scan INDEX ROOT [--ext LIST] [--dry-run]
+    lantern sync INDEX ROOT [--ext LIST] [--dry-run] [--prune]
     lantern update INDEX [--dry-run] [--drop LABEL] [--stdin LABEL] [FILE...]
     lantern sources INDEX [--json]
     lantern show INDEX LABEL
@@ -63,6 +65,10 @@ fn occurrence(index: Index, point: u64) -> str {
 fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") {
         std.sys.Stdio.println(HELP)
+        return 0u8
+    }
+    if (args[0] == "scan" || args[0] == "sync") && args.len() >= 3 {
+        std.sys.Stdio.println(scan_tree(args)?)
         return 0u8
     }
     if args[0] == "build" && args.len() >= 3 {
