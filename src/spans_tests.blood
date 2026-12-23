@@ -39,7 +39,8 @@ test "semantic highlights can count multiple case-sensitive uses of a name" {
     let opts = search_options(["session", "--context", "2", "--spans"])?
     let text = reply(index, opts, Prompt { text: "def:call OR ref:f" }).text
     assert text.contains("fn [call]() { [f]([f](1)); put(\"f\"); }")
-    for args in [["count", "--spans"], ["session", "--spans", "--spans"]] {
+    let table15: Vec<Vec<str>> = [["count", "--spans"], ["session", "--spans", "--spans"]]
+    for args in table15 {
         let rejected = try { let _ = search_options(args)?; false } catch { Problem { .. } => true }
         assert rejected
     }

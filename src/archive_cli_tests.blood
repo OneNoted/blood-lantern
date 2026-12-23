@@ -7,9 +7,10 @@ test "saved input works beside output options without swallowing the query" {
     assert filter.next == 3 && filter.archive == "west.lnt"
     let escaped = search_options(["concord", "--", "--index", "a"])?
     assert escaped.archive == "" && escaped.next == 2
-    for args in [["search", "--index"], ["search", "--index", ""],
+    let table1: Vec<Vec<str>> = [["search", "--index"], ["search", "--index", ""],
                  ["stats", "--json"], ["count", "--limit", "3"], ["concord", "--explain"],
-                 ["stats", "--index", "a", "--index", "b"]] {
+                 ["stats", "--index", "a", "--index", "b"]]
+    for args in table1 {
         let rejected = try { let _ = search_options(args)?; false } catch { Problem { .. } => true }
         assert rejected
     }

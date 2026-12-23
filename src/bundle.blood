@@ -1,7 +1,7 @@
 namespace lantern
 
 pub struct Bundle {
-    data: std.bytes.Bytes
+    data: Vec<u8>
     files: u64
     rows: u64
     words: u64
@@ -13,7 +13,7 @@ fn scope_reference(id: u64) -> u64 {
     if id == NO_SCOPE { 0u64 } else { id + 1 }
 }
 
-fn put_annotations(mut data: std.bytes.Bytes, index: Index) -> u64 fails { Problem } {
+fn put_annotations(mut data: Vec<u8>, index: Index) -> u64 fails { Problem } {
     let start = data.len()
     put_number(mut data, index.scopes.len())
     for item in index.scopes {
@@ -62,15 +62,15 @@ fn check_title(title: str) fails { Problem } {
     }
 }
 
-pub fn reader_bundle(original: std.bytes.Bytes, title: str, initial: str) -> Bundle fails { Problem } {
+pub fn reader_bundle(original: Vec<u8>, title: str, initial: str) -> Bundle fails { Problem } {
     check_title(title)?
     let index = materialize(open_archive(original)?, true)?
     if initial.len > 0 { let _ = evaluate(index, parse_query(initial)?)? }
     encode_bundle(index, original, title, initial)?
 }
 
-fn encode_bundle(index: Index, original: std.bytes.Bytes, title: str, initial: str) -> Bundle fails { Problem } {
-    let data = "LNB\x01".bytes()
+fn encode_bundle(index: Index, original: Vec<u8>, title: str, initial: str) -> Bundle fails { Problem } {
+    let data = std.bytes.of_str("LNB\x01")
     put_string(mut data, title)
     put_string(mut data, initial)
     put_number(mut data, original.len())
@@ -82,5 +82,5 @@ fn encode_bundle(index: Index, original: std.bytes.Bytes, title: str, initial: s
 }
 
 pub fn bundle_base64(bundle: Bundle) -> str {
-    std.enc.base64_encode(bundle.data.view_of())
+    std.enc.base64_str(bundle.data.view_of(), .Standard)
 }

@@ -7,15 +7,15 @@ fn example_archive() -> Archive fails { Problem } {
     a
 }
 
-fn archive_error(data: std.bytes.Bytes) -> str {
+fn archive_error(data: Vec<u8>) -> str {
     try { let _ = open_archive(data)?; "" } catch { Problem { why } => why }
 }
 
 test "Adler-32 and an empty catalog agree with independent check values" {
-    assert checksum("".bytes()) == 1
-    assert checksum("Wikipedia".bytes()) == 0x11e60398
-    assert checksum(std.bytes.Bytes.zeroed(5556)) == 0x15b40001
-    let range = std.bytes.Bytes.new()
+    assert checksum(std.bytes.of_str("")) == 1
+    assert checksum(std.bytes.of_str("Wikipedia")) == 0x11e60398
+    assert checksum(Vec.filled<u8>(5556, 0)) == 0x15b40001
+    let range = Vec.new<u8>()
     for i in 0..256 { range.push(i.to_u8()) }
     assert checksum(range) == 0xadf67f81
     let data = archive_bytes(Archive {})?
@@ -43,13 +43,13 @@ test "a damaged catalog or payload fails the ordinary open path" {
     let bytes = archive_bytes(archive)?
     for i in 0..bytes.len() {
         let copy = bytes.clone()
-        copy.set(i, copy[i] ^ 1)
+        copy[i] = copy[i] ^ 1
         assert archive_error(copy) != ""
-        assert archive_error(bytes[0..i]) != ""
+        assert archive_error(bytes.slice(0, i)) != ""
     }
     let first = archive.entries[0].data
     let second = archive.entries[1].data
-    let swapped = bytes[0..23]
+    let swapped = bytes.slice(0, 23)
     swapped.push_bytes(second)
     swapped.push_bytes(first)
     assert archive_error(swapped).contains("checksum")
@@ -59,7 +59,7 @@ test "a damaged catalog or payload fails the ordinary open path" {
 
 test "verification reindexes stored text to detect semantically stale postings" {
     let original = encode_source("a", "a a")?
-    original.data.set(5, 98u8)
+    original.data[5] = 98u8
     let archive = Archive {}
     include_source(mut archive, parse_segment(original.data)?)?
     let reopened = open_archive(archive_bytes(archive)?)?

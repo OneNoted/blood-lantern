@@ -15,8 +15,8 @@ test "book manifest binds ordered bundles and complete typed array sizes" {
     assert partial.contains("incomplete")
     let last = book_pack(mut book, d.packs[1], right)?
     let raw = book_manifest(book, d)?
-    let input = Reader { data: raw }
-    assert take(mut input, 4)? == "LNW\x01".bytes()
+    let input = Reader { data: raw.clone() }
+    assert take(mut input, 4)? == std.bytes.of_str("LNW\x01")
     assert get_string(mut input, 120)? == book.title && get_string(mut input, 1024)? == book.initial
     for value in [2u64, 2, d.size, 3, 6, 2] { assert number(mut input)? == value }
     for payload in [first, last] {
@@ -30,7 +30,8 @@ test "book manifest binds ordered bundles and complete typed array sizes" {
 test "empty books validate title and query before opening any output" {
     let blank = begin_book("Blank", "")?
     assert book_manifest(blank, Directory {})?.len() > 0
-    for args in [["bad\ntitle", ""], ["", ""], ["Good", "x OR"], ["Okay", "bad\nline"]] {
+    let table2: Vec<Vec<str>> = [["bad\ntitle", ""], ["", ""], ["Good", "x OR"], ["Okay", "bad\nline"]]
+    for args in table2 {
         let why = try { let _ = begin_book(args[0], args[1])?; "" } catch { Problem { why } => why }
         assert why != ""
     }

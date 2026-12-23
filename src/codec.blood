@@ -1,7 +1,7 @@
 namespace lantern
 
 struct Reader {
-    data: std.bytes.Bytes
+    data: Vec<u8>
     pos: u64 = 0
 }
 
@@ -9,7 +9,7 @@ fn damaged(input: Reader, message: str) -> Problem {
     Problem { why: "index offset ${input.pos}: $message" }
 }
 
-fn put_number(mut output: std.bytes.Bytes, value: u64) {
+fn put_number(mut output: Vec<u8>, value: u64) {
     let n = value
     while n >= 128 {
         output.push(((n & 127) | 128).to_u8())
@@ -34,14 +34,14 @@ fn number(mut input: Reader) -> u64 fails { Problem } {
     fail damaged(input, "unterminated integer")
 }
 
-fn take(mut input: Reader, length: u64) -> std.bytes.Bytes fails { Problem } {
+fn take(mut input: Reader, length: u64) -> Vec<u8> fails { Problem } {
     if length > input.data.len() - input.pos { fail damaged(input, "truncated block") }
     let start = input.pos
     input.pos += length
-    input.data[start..input.pos]
+    input.data[start..input.pos].to_vec()
 }
 
-fn put_string(mut output: std.bytes.Bytes, text: str) {
+fn put_string(mut output: Vec<u8>, text: str) {
     put_number(mut output, text.len)
     output.push_str(text)
 }

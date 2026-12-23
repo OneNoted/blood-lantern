@@ -1,7 +1,7 @@
 namespace lantern
 
 test "dictionary lower bound handles absent keys, Unicode and an empty index" {
-    let keys = ["alpha", "alphabet", "bench", "reed", "signal", "área", "雪"]
+    let keys: Vec<str> = ["alpha", "alphabet", "bench", "reed", "signal", "área", "雪"]
     assert prefix_start([], "a") == 0
     assert prefix_start(keys, "a") == 0
     assert prefix_start(keys, "alphabet") == 1

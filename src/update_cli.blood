@@ -24,30 +24,17 @@ fn stage_plan(old: Archive, plan: UpdatePlan) -> Staging needs { std.sys.Stdio, 
     changes
 }
 
-fn publish(path: str, original: std.bytes.Bytes, replacement: std.bytes.Bytes) needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn publish(path: str, original: Vec<u8>, replacement: Vec<u8>) needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let handle = std.sys.Fs.open(path, .Read)?
-    try {
-        try { std.sys.Fs.lock(handle, .ExclusiveNonBlocking)? } catch {
-            std.sys.IoError { .. } => fail Problem { why: "index locked or unavailable: $path" },
-        }
-        if archive_input(path)? != original {
-            fail Problem { why: "index changed during update: $path" }
-        }
-        std.sys.Fs.write(path, replacement.view_of())?
-    } catch {
-        Problem { why } => {
-            std.sys.Fs.close(handle)?
-            fail Problem { why }
-        },
-        std.sys.IoError { kind, .. } => {
-            std.sys.Fs.close(handle)?
-            fail std.sys.IoError { path, kind }
-        },
+    defer std.sys.Fs.close_quiet(move handle)
+    try { std.sys.Fs.lock(handle, .ExclusiveNonBlocking)? } catch {
+        std.sys.IoError { .. } => fail Problem { why: "index locked or unavailable: $path" },
     }
-    std.sys.Fs.close(handle)?
+    if archive_input(path)? != original { fail Problem { why: "index changed during update: $path" } }
+    std.sys.Fs.write(path, replacement)?
 }
 
-fn apply_plan(path: str, original: std.bytes.Bytes, old: Archive, plan: UpdatePlan) -> str needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn apply_plan(path: str, original: Vec<u8>, old: Archive, plan: UpdatePlan) -> str needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
     for entry in old.entries { let _ = restore_source(entry)? }
     let changes = stage_plan(old, plan)?
     let summary = change_summary(old, changes)

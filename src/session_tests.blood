@@ -4,7 +4,7 @@ test "CR LF and CRLF delimiters work across input chunks" {
     let queue = SessionInput {}
     let received: Vec<Prompt> = []
     for chunk in ["a\r", "\nb\nc", "\rd", "\r", "\n", "e"] {
-        for c in chunk.bytes() {
+        for c in std.bytes.of_str(chunk) {
             if session_byte(mut queue, c)? is .Some(q) { received.push(q) }
         }
     }

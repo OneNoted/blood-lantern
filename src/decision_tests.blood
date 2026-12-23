@@ -5,7 +5,7 @@ fn inspect_line(index: Index, source: str, path: str, line: u64) -> Decision fai
     let evaluated = evaluate(index, query)?
     let stats = corpus(query)
     count_terms(mut stats, index, evaluated)
-    let target = Target { path, line }
+    let target = Target { path: path.clone(), line }
     explain_line(index, query, evaluated, stats, target)?
 }
 

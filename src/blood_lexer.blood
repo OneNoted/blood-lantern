@@ -18,7 +18,7 @@ fn name_byte(c: u8) -> bool {
 
 fn blood_lex(mut state: BloodLexer, body: str) -> Vec<Code> {
     let code: Vec<Code> = []
-    let s = body.bytes()
+    let s = std.bytes.of_str(body)
     let i: u64 = 0
     while i < body.len {
         let c = s[i]
@@ -45,7 +45,7 @@ fn blood_lex(mut state: BloodLexer, body: str) -> Vec<Code> {
                 i += 1
             }
             if c == 34 && code.len() == 1 && code[0].value == "test" && i < body.len {
-                code.push(Code { value: body[start..i], role: "title", start, stop: i })
+                code.push(Code { value: body[start..i].clone(), role: "title", start, stop: i })
             }
             if i < body.len { i += 1 }
             continue
@@ -55,9 +55,9 @@ fn blood_lex(mut state: BloodLexer, body: str) -> Vec<Code> {
         if name_byte(c) {
             while i < body.len && name_byte(s[i]) { i += 1 }
             if c >= 48 && c <= 57 { continue }
-            code.push(Code { value: body[start..i], role: "name", start, stop: i })
+            code.push(Code { value: body[start..i].clone(), role: "name", start, stop: i })
         } else if c == 123 || c == 125 || c == 46 || c == 40 || c == 59 {
-            code.push(Code { value: body[start..i], role: "punct", start, stop: i })
+            code.push(Code { value: body[start..i].clone(), role: "punct", start, stop: i })
         }
     }
     code

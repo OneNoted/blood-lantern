@@ -9,7 +9,7 @@ struct Staging {
 }
 
 fn stage(mut changes: Staging, old: Archive, path: str, incoming: Option<str>) fails { Problem } {
-    let previous = old.paths.index_of(path)
+    let previous = (try old.paths.index_of(path)).ok()
     if previous is .Some(id) {
         let saved = old.entries[id]
         let unchanged = if incoming is .Some(text) { text == saved.text } else { true }

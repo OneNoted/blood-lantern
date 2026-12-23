@@ -49,15 +49,15 @@ fn add_pack(mut directory: Directory, pack: Pack) fails { Problem } {
     directory.tokens += pack.tokens
 }
 
-fn pack_seal(archive: Archive, bytes: std.bytes.Bytes) -> u64 fails { Problem } {
+fn pack_seal(archive: Archive, bytes: Vec<u8>) -> u64 fails { Problem } {
     let size: u64 = 4
     for segment in archive.entries { size += segment.data.len() }
     if size > bytes.len() { fail Problem { why: "invalid pack size" } }
-    let reader = Reader { data: bytes, pos: bytes.len() - size }
+    let reader = Reader { data: bytes.clone(), pos: bytes.len() - size }
     get_check(mut reader)?
 }
 
-fn describe_pack(mut catalog: Directory, archive: Archive, bytes: std.bytes.Bytes) fails { Problem } {
+fn describe_pack(mut catalog: Directory, archive: Archive, bytes: Vec<u8>) fails { Problem } {
     let pack = Pack {
         length: bytes.len(), files: archive.paths.len(), size: archive.size,
         rows: archive.rows, tokens: archive.tokens, seal: pack_seal(archive, bytes)?,
@@ -65,8 +65,8 @@ fn describe_pack(mut catalog: Directory, archive: Archive, bytes: std.bytes.Byte
     add_pack(mut catalog, pack)?
 }
 
-fn directory_bytes(directory: Directory) -> std.bytes.Bytes {
-    let output = std.bytes.Bytes.new()
+fn directory_bytes(directory: Directory) -> Vec<u8> {
+    let output = Vec.new<u8>()
     put_number(mut output, directory.packs.len())
     for item in directory.packs {
         put_number(mut output, item.length)
@@ -83,9 +83,9 @@ fn directory_bytes(directory: Directory) -> std.bytes.Bytes {
     output
 }
 
-fn open_directory(tail: std.bytes.Bytes, size: u64) -> Directory fails { Problem } {
+fn open_directory(tail: Vec<u8>, size: u64) -> Directory fails { Problem } {
     if tail.len() < 9 || tail.len() > DIRECTORY_LIMIT { fail Problem { why: "invalid directory length" } }
-    let input = Reader { data: tail }
+    let input = Reader { data: tail.clone() }
     let catalog = Directory {}
     let count = number(mut input)?
     if count > PACK_COUNT { fail damaged(input, "too many packs") }
@@ -107,16 +107,16 @@ fn open_directory(tail: std.bytes.Bytes, size: u64) -> Directory fails { Problem
     catalog
 }
 
-fn unpack(data: std.bytes.Bytes, pack: Pack, after: str) -> Archive fails { Problem } {
+fn unpack(data: Vec<u8>, pack: Pack, after: str) -> Archive fails { Problem } {
     let archive = open_archive(data)?
     if data.len() != pack.length || archive.paths.len() != pack.files || archive.size != pack.size ||
         archive.rows != pack.rows || archive.tokens != pack.tokens || pack_seal(archive, data)? != pack.seal {
         fail Problem { why: "pack metadata mismatch at byte ${pack.offset}" }
     }
-    let previous = after
+    let previous = after.clone()
     for path in archive.paths {
         if path <= previous { fail Problem { why: "collection sources out of order: $path" } }
-        previous = path
+        previous = path.clone()
     }
     archive
 }

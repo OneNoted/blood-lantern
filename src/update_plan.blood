@@ -19,7 +19,7 @@ fn update_plan(archive: Archive, args: Vec<str>) -> UpdatePlan fails { Problem }
     let flags = true
     let cursor: u64 = 2
     while cursor < args.len() {
-        let path = args[cursor]
+        let path = args[cursor].clone()
         let input = "file"
         cursor += 1
         if flags && path.starts_with("--") {
@@ -36,18 +36,18 @@ fn update_plan(archive: Archive, args: Vec<str>) -> UpdatePlan fails { Problem }
         if names.lookup(path) is .Some(_) { fail Problem { why: "conflicting operations for $path" } }
         if input == "drop" && !archive.paths.contains(path) { fail Problem { why: "unknown source $path" } }
         if input == "file" && path == args[1] { fail Problem { why: "index cannot be its own input" } }
-        names.put(path, requests.len())
-        requests.push(Job { path, input, file: path })
+        names.put(path.clone(), requests.len())
+        requests.push(Job { path: path.clone(), input: input.clone(), file: path.clone() })
     }
     if requests.len() == 0 { fail Problem { why: "expected a file, --stdin or --drop" } }
     for path in archive.paths {
         if names.lookup(path) is .Some(id) {
-            if requests[id].input != "drop" { plan.jobs.push(requests[id]) }
-        } else { plan.jobs.push(Job { path, input: "keep" }) }
+            if requests[id].input != "drop" { plan.jobs.push(requests[id].clone()) }
+        } else { plan.jobs.push(Job { path: path.clone(), input: "keep" }) }
     }
     for job in requests {
-        if !archive.paths.contains(job.path) { plan.jobs.push(job) }
+        if !archive.paths.contains(job.path) { plan.jobs.push(job.clone()) }
     }
     if plan.jobs.len() > 512 { fail Problem { why: "expected at most 512 files" } }
-    plan
+    plan.clone()
 }

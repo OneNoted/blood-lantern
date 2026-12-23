@@ -22,8 +22,8 @@ fn export_options(args: Vec<str>) -> ExportOptions fails { Problem } {
     if args.len() < first + 2 || args[first] == "" {
         fail Problem { why: "expected export [--collection] INDEX OUTPUT.html [--title TITLE] [--query QUERY] [--group FIELD]" }
     }
-    let opts = ExportOptions { archive: args[first], output: args[first + 1], collection }
-    if !opts.output.to_lowercase().ends_with(".html") { fail Problem { why: "expected a new .html file" } }
+    let opts = ExportOptions { archive: args[first].clone(), output: args[first + 1].clone(), collection }
+    if !std.text.lower(opts.output).ends_with(".html") { fail Problem { why: "expected a new .html file" } }
     let title = false
     let grouped = false
     let i = first + 2
@@ -53,11 +53,11 @@ fn web_assets(group: str) -> WebAssets needs { std.sys.Fs } fails { Problem, std
     for name in ["reader", "query", "book", "search", "source", "results", "client"] {
         scripts.push(read_source("web/$name.js")?)
     }
-    WebAssets { style, body, scripts, group }
+    WebAssets { style, body, scripts, group: group.clone() }
 }
 
-fn reader_head(assets: WebAssets) -> std.bytes.Bytes {
-    let html = std.bytes.Bytes.new()
+fn reader_head(assets: WebAssets) -> Vec<u8> {
+    let html = Vec.new<u8>()
     html.push_str("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n")
     html.push_str("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; ")
     html.push_str("style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; ")
@@ -70,7 +70,7 @@ fn reader_head(assets: WebAssets) -> std.bytes.Bytes {
     html
 }
 
-fn reader_html(bundle: Bundle, assets: WebAssets) -> std.bytes.Bytes {
+fn reader_html(bundle: Bundle, assets: WebAssets) -> Vec<u8> {
     let html = reader_head(assets)
     html.push_str("<script id=\"snapshot\" type=\"application/octet-stream\">")
     html.push_str(bundle_base64(bundle))
@@ -79,8 +79,8 @@ fn reader_html(bundle: Bundle, assets: WebAssets) -> std.bytes.Bytes {
     html
 }
 
-fn reader_tail(assets: WebAssets) -> std.bytes.Bytes {
-    let html = std.bytes.Bytes.new()
+fn reader_tail(assets: WebAssets) -> Vec<u8> {
+    let html = Vec.new<u8>()
     for script in assets.scripts {
         html.push_str("<script>")
         html.push_str(script)

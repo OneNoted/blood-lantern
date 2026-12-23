@@ -2,13 +2,13 @@ namespace lantern
 
 fn word_prefix(raw: str, at: u64) -> Clause fails { Problem } {
     let count: u64 = 0
-    for byte in raw.bytes() {
+    for byte in std.bytes.of_str(raw) {
         if byte < 128 || byte >= 192 { count += 1 }
     }
     if count < 2 || !plain_word(raw) {
         fail syntax(at, "expected a single prefix of at least two characters")
     }
-    Clause { field: "prefix", value: raw.to_lowercase(), at }
+    Clause { field: "prefix", value: std.text.lower(raw), at }
 }
 
 fn prefix_hits(index: Index, keys: Vec<str>, clause: Clause) -> Vec<u64> fails { Problem } {

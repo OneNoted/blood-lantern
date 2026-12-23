@@ -3,12 +3,13 @@ namespace lantern
 test "snapshot arguments distinguish grouping and rendering from input paths" {
     let opts = change_options(["changes", "one", "two", "--json", "--project", "Rail", "--limit", "3"])?
     assert opts.before == "one" && opts.after == "two" && opts.json && opts.project == "Rail" && opts.limit == 3
-    for args in [
+    let table4: Vec<Vec<str>> = [
         ["changes", "a"], ["changes", "a", "b", "--project", ""],
         ["changes", "a", "b", "--project", "one/two"], ["changes", "a", "b", "--limit", "0"],
         ["changes", "a", "b", "--limit", "2", "--limit", "3"], ["changes", "a", "b", "--json", "--json"],
         ["changes", "a", "b", "--limit"], ["changes", "a", "b", "--unknown"],
-    ] {
+    ]
+    for args in table4 {
         let why = try { let _ = change_options(args)?; "" } catch { Problem { why } => why }
         assert why != ""
     }

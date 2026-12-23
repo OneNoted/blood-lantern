@@ -20,21 +20,22 @@ test "collection splits one file at a time without emitting an empty pack" {
 }
 
 test "collection pack count options do not change ordinary tree commands" {
-    let base = ["collect", "books.lnc", "root"]
+    let base: Vec<str> = ["collect", "books.lnc", "root"]
     assert tree_options(base)?.pack_files == 128
     let opts = tree_options(["collect", "x", "y", "--ext", "md", "--pack-files", "512", "--dry-run"])?
     assert opts.dry && opts.pack_files == 512 && opts.extensions == ["md"]
     for raw in ["0", "", "2x", "513", "1234"] {
-        let why = try { let _ = tree_options(["collect", "x", "y", "--pack-files", raw])?; "" }
+        let why = try { let _ = tree_options(["collect", "x", "y", "--pack-files", raw.clone()])?; "" }
             catch { Problem { why } => why }
         assert why.contains("1..512")
     }
-    for args in [
+    let table5: Vec<Vec<str>> = [
         ["scan", "x", "y", "--pack-files", "8"],
         ["collect", "x", "y", "--pack-files"],
         ["collect", "x", "y", "--pack-files", "1", "--pack-files", "2"],
         ["collect", "x", "y", "--prune"],
-    ] {
+    ]
+    for args in table5 {
         let why = try { let _ = tree_options(args)?; "" } catch { Problem { why } => why }
         assert why != ""
     }

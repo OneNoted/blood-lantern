@@ -3,11 +3,12 @@ namespace lantern
 test "reuse is an explicit collect option with a single previous path" {
     let opts = tree_options(["collect", "new", "root", "--reuse", "old", "--ext", "md", "--dry-run"])?
     assert opts.reuse == "old" && opts.extensions == ["md"] && opts.dry
-    for args in [
+    let table12: Vec<Vec<str>> = [
         ["scan", "new", "root", "--reuse", "old"], ["sync", "new", "root", "--reuse", "old"],
         ["collect", "new", "root", "--reuse", "old", "--reuse", "other"],
         ["collect", "new", "root", "--reuse", ""], ["collect", "new", "root", "--reuse"],
-    ] {
+    ]
+    for args in table12 {
         let why = try { let _ = tree_options(args)?; "" } catch { Problem { why } => why }
         assert why != ""
     }
@@ -31,9 +32,9 @@ test "sorted merge consumes removed sources and keeps later candidates for the n
 test "equal length edits and newline conversions are re-encoded despite matching term counts" {
     let prior = encode_source("x", "north\r\n")?
     let changes = Refresh {}
-    let same = refresh_segment(mut changes, "x", "north\r\n", .Some { value: prior })?
-    let next = refresh_segment(mut changes, "x", "south\r\n", .Some { value: prior })?
-    let nl = refresh_segment(mut changes, "x", "north\n", .Some { value: prior })?
+    let same = refresh_segment(mut changes, "x", "north\r\n", .Some { value: prior.clone() })?
+    let next = refresh_segment(mut changes, "x", "south\r\n", .Some { value: prior.clone() })?
+    let nl = refresh_segment(mut changes, "x", "north\n", .Some { value: prior.clone() })?
     let extra = refresh_segment(mut changes, "new", "", .None)?
     assert prior.data == same.data && next.data != same.data && nl.data != same.data
     assert extra.text == "" && changes.added == 1 && changes.replaced == 2 && changes.reused == 1

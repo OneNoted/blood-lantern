@@ -37,8 +37,8 @@ test "collection arithmetic preserves large fixed point scores" {
 }
 
 test "packed top lists merge in stable global order and discard later ties first" {
-    let prior = [RankedLine { score: 9, body: "a" }, RankedLine { score: 5, body: "b" }]
-    let later = [RankedLine { score: 10, body: "c" }, RankedLine { score: 5, body: "d" }]
+    let prior: Vec<RankedLine> = [RankedLine { score: 9, body: "a" }, RankedLine { score: 5, body: "b" }]
+    let later: Vec<RankedLine> = [RankedLine { score: 10, body: "c" }, RankedLine { score: 5, body: "d" }]
     let top = merge_top(prior, later, 3)
     assert top.len() == 3 && top[0].body == "c" && top[1].body == "a" && top[2].body == "b"
     assert merge_top(prior, later, 1)[0].body == "c"

@@ -63,7 +63,7 @@ test "empty, excluded and metadata-only results retain a stable order" {
     assert search(Index {}, q, 10)?.total == 0
     assert search(index, parse_query("missing")?, 10)?.total == 0
     assert search(index, parse_query("\"red red\"")?, 1)?.hits[0].proof[0].boost == 5
-    for limit in [0, 101] {
+    for limit in [0u64, 101] {
         let failed = try { let _ = search(index, q, limit)?; false } catch { Problem { .. } => true }
         assert failed
     }

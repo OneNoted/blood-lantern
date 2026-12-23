@@ -5,12 +5,12 @@ struct Segment {
     text: str
     rows: u64
     tokens: u64
-    data: std.bytes.Bytes
+    data: Vec<u8>
     table: u64
 }
 
-fn parse_segment(data: std.bytes.Bytes) -> Segment fails { Problem } {
-    let input = Reader { data }
+fn parse_segment(data: Vec<u8>) -> Segment fails { Problem } {
+    let input = Reader { data: data.clone() }
     let path = get_string(mut input, 4096)?
     let text = get_string(mut input, FILE_LIMIT)?
     let rows = number(mut input)?
@@ -18,10 +18,10 @@ fn parse_segment(data: std.bytes.Bytes) -> Segment fails { Problem } {
     check_capacity(Index {}, path, text.len, rows, tokens)?
     if text.contains("\x00") { fail damaged(input, "NUL in source") }
     if rows > tokens || tokens > text.len { fail damaged(input, "invalid source totals") }
-    Segment { path, text, rows, tokens, data, table: input.pos }
+    Segment { path, text, rows, tokens, data: data.clone(), table: input.pos }
 }
 
-fn put_terms(mut output: std.bytes.Bytes, index: Index, starts: Vec<u64>) {
+fn put_terms(mut output: Vec<u8>, index: Index, starts: Vec<u64>) {
     put_number(mut output, index.terms.len())
     for term in index.terms {
         put_number(mut output, term.positions.len())
@@ -43,7 +43,7 @@ fn put_terms(mut output: std.bytes.Bytes, index: Index, starts: Vec<u64>) {
 
 fn encode_source(path: str, text: str) -> Segment fails { Problem } {
     let index = source_index(path, text)?
-    let data = std.bytes.Bytes.new()
+    let data = Vec.new<u8>()
     put_string(mut data, path)
     put_string(mut data, text)
     let rows = index.lines.len()
@@ -61,5 +61,5 @@ fn encode_source(path: str, text: str) -> Segment fails { Problem } {
         last = line.number
     }
     put_terms(mut data, index, starts)
-    Segment { path, text, rows, tokens: index.tokens, data: move data, table }
+    Segment { path: path.clone(), text: text.clone(), rows, tokens: index.tokens, data: move data, table }
 }

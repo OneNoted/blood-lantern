@@ -15,7 +15,7 @@ fn line_request(args: Vec<str>, opts: SearchOptions) -> LineRequest fails { Prob
     let line = try { line_number(args[first + 1], 0)? } catch {
         Problem { .. } => fail Problem { why: "expected a positive physical line number up to $COLLECTION_LIMIT" },
     }
-    let req = LineRequest { target: Target { path, line } }
+    let req = LineRequest { target: Target { path: path.clone(), line } }
     if args[0] == "why" { req.query = .Some { value: parse_query(args[opts.next])? } }
     req
 }
@@ -49,22 +49,9 @@ fn inspect_location(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem,
     let opts = search_options(args)?
     let req = line_request(args, opts)?
     if opts.collection == "" {
-        let index = if opts.archive == "" { read_files([req.target.path], 0)? }
+        let index = if opts.archive == "" { read_files([req.target.path.clone()], 0)? }
             else { materialize(read_archive(opts.archive)?, false)? }
         return inspect_index(index, req, opts.json)?
     }
-    let path = opts.collection
-    let collection = open_collection(path)?
-    let report = try { inspect_book(collection, req, opts.json)? } catch {
-        Problem { why } => {
-            std.sys.Fs.close(collection.handle)?
-            fail Problem { why }
-        },
-        std.sys.IoError { kind, .. } => {
-            std.sys.Fs.close(collection.handle)?
-            fail std.sys.IoError { path, kind }
-        },
-    }
-    std.sys.Fs.close(collection.handle)?
-    report
+    inspect_book(open_collection(opts.collection)?, req, opts.json)?
 }

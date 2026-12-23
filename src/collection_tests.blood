@@ -6,7 +6,7 @@ fn one_pack(path: str, text: str) -> Archive fails { Problem } {
     archive
 }
 
-fn directory_failure(bytes: std.bytes.Bytes, size: u64) -> str {
+fn directory_failure(bytes: Vec<u8>, size: u64) -> str {
     try { let _ = open_directory(bytes, size)?; "" } catch { Problem { why } => why }
 }
 
@@ -36,9 +36,9 @@ test "directory checks reject bit flips, extra space and missing bytes" {
     let size = catalog.end + tail.len()
     for i in 0..tail.len() {
         let copy = tail.clone()
-        copy.set(i, copy[i] ^ 1)
+        copy[i] = copy[i] ^ 1
         assert directory_failure(copy, size) != ""
-        assert directory_failure(tail[0..i], size) != ""
+        assert directory_failure(tail.slice(0, i), size) != ""
     }
     assert directory_failure(tail, size + 1).contains("length")
     assert directory_failure(tail, size - 1).contains("length")

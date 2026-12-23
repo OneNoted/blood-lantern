@@ -25,7 +25,7 @@ fn project_name(path: str) -> str {
 }
 
 fn file_group(field: str, path: str) -> str {
-    if field == "path" { return path }
+    if field == "path" { return path.clone() }
     if field == "project" { return project_name(path) }
     if field == "dir" {
         let slash = path.rfind("/") ?? return "."
@@ -35,18 +35,18 @@ fn file_group(field: str, path: str) -> str {
     let dot = path.rfind(".") ?? return ""
     let suffix = path[dot + 1..path.len]
     if suffix.contains("/") { return "" }
-    suffix.to_lowercase()
+    std.text.lower(suffix)
 }
 
 fn structure_group(index: Index, field: str, line: Line) -> str {
     if field == "kind" && line.fenced { return "code" }
     if line.scope == NO_SCOPE { return "" }
     let scope = index.scopes[line.scope]
-    if field == "scope" { return scope.full }
-    if field == "version" { return scope.version }
+    if field == "scope" { return scope.full.clone() }
+    if field == "version" { return scope.version.clone() }
     if field == "kind" {
         if scope.level > 0 && scope.first != line.number { return "prose" }
-        return scope.kind
+        return scope.kind.clone()
     }
     if scope.level > 0 || scope.kind == "namespace" { return "" }
     if scope.public { "public" } else { "private" }
@@ -66,7 +66,7 @@ fn top_groups(ids: Map<str, u64>, groups: Vec<Bucket>, limit: u64) -> Vec<Bucket
     let selected: Vec<Bucket> = []
     for hit in top {
         let id = ids.get(labels[hit.row]) ?? continue
-        selected.push(groups[id])
+        selected.push(groups[id].clone())
     }
     selected
 }
@@ -87,25 +87,25 @@ fn start_facets(field: str) -> FacetTable fails { Problem } {
     if !file_field && field != "version" && field != "kind" && field != "scope" && field != "access" {
         fail Problem { why: "expected a facet of path, project, dir, ext, version, kind, scope or access" }
     }
-    FacetTable { field, file_field }
+    FacetTable { field: field.clone(), file_field }
 }
 
 fn add_facets(mut table: FacetTable, index: Index, rows: Vec<u64>) fails { Problem } {
     let files: Vec<str> = []
     if table.file_field {
-        for path in index.files { files.push(file_group(table.field, path)) }
+        for path in index.files { files.push(file_group(table.field, path).clone()) }
     }
     for selected in rows {
         let row = selected >> 32
         let line = index.lines[row]
-        let key = if table.file_field { files[line.file] } else { structure_group(index, table.field, line) }
+        let key = if table.file_field { files[line.file].clone() } else { structure_group(index, table.field, line) }
         if key == "" { table.missing += 1; continue }
         let id = table.ids.get(key) ?? table.groups.len()
         if id == table.groups.len() {
             if id == ROW_LIMIT { fail Problem { why: "over $ROW_LIMIT facet groups, narrow the query" } }
-            table.ids.put(key, id)
+            table.ids.put(key.clone(), id)
             table.groups.push(Bucket {
-                key, first: table.rows + row, path: index.files[line.file], number: line.number,
+                key: key.clone(), first: table.rows + row, path: index.files[line.file].clone(), number: line.number,
             })
         }
         let file = table.files + line.file
@@ -122,7 +122,7 @@ fn add_facets(mut table: FacetTable, index: Index, rows: Vec<u64>) fails { Probl
 
 fn finish_facets(table: FacetTable, limit: u64) -> Facets {
     Facets {
-        field: table.field, total: table.total, missing: table.missing, distinct: table.groups.len(),
+        field: table.field.clone(), total: table.total, missing: table.missing, distinct: table.groups.len(),
         values: top_groups(table.ids, table.groups, limit),
     }
 }
@@ -162,6 +162,6 @@ fn facet_files(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails {
     if opts.collection != "" { return query_collection(args, opts, query)? }
     let index = load_input(opts, args, opts.next + 2)?
     let report = facets(index, query, args[opts.next], opts.limit)?
-    std.sys.Stdio.println(facet_report(report, opts.json))
+    std.sys.Stdio.write_out("${facet_report(report, opts.json)}\n")?
     0u8
 }

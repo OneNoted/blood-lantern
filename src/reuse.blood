@@ -18,7 +18,7 @@ fn next_pack(mut cursor: PackCursor, collection: Collection) needs { std.sys.Fs 
     let pack = collection.directory.packs[cursor.next]
     cursor.active = Archive {}
     cursor.active = read_pack(collection, pack, cursor.after)?
-    cursor.after = cursor.active.paths[pack.files - 1]
+    cursor.after = cursor.active.paths[pack.files - 1].clone()
     cursor.next += 1
     cursor.pos = 0
 }
@@ -28,7 +28,7 @@ fn seek_local(mut cursor: PackCursor, label: str) -> Option<Segment> {
         let path = cursor.active.paths[cursor.pos]
         if path > label { break }
         cursor.pos += 1
-        if path == label { return .Some { value: cursor.active.entries[cursor.pos - 1] } }
+        if path == label { return .Some { value: cursor.active.entries[cursor.pos - 1].clone() } }
     }
     .None
 }
@@ -45,7 +45,7 @@ fn refresh_segment(mut changes: Refresh, path: str, text: str, prior: Option<Seg
         if saved.path != path { fail Problem { why: "mismatched reuse label: $path" } }
         if text == saved.text {
             changes.reused += 1
-            return saved
+            return saved.clone()
         }
     }
     let fresh = encode_source(path, text)?
@@ -75,17 +75,5 @@ fn merge_tree(job: CollectionJob, previous: Collection, mut writer: PackWriter) 
 }
 
 fn refresh_tree(job: CollectionJob, mut writer: PackWriter) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
-    let input = open_collection(job.reuse)?
-    let summary = try { merge_tree(job, input, mut writer)? } catch {
-        Problem { why } => {
-            std.sys.Fs.close(input.handle)?
-            fail Problem { why }
-        },
-        std.sys.IoError { path, kind } => {
-            std.sys.Fs.close(input.handle)?
-            fail std.sys.IoError { path, kind }
-        },
-    }
-    std.sys.Fs.close(input.handle)?
-    summary
+    merge_tree(job, open_collection(job.reuse)?, mut writer)?
 }

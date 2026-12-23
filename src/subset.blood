@@ -9,7 +9,7 @@ fn subset_options(args: Vec<str>) -> CollectionJob fails { Problem } {
     if args.len() < 3 || args[1] == "" || args[2] == "" {
         fail Problem { why: "expected subset INPUT OUTPUT and at least one selector" }
     }
-    let job = CollectionJob { input: args[1], output: args[2] }
+    let job = CollectionJob { input: args[1].clone(), output: args[2].clone() }
     let selection = Selection {}
     let limited = false
     let i: u64 = 3
@@ -26,7 +26,7 @@ fn subset_options(args: Vec<str>) -> CollectionJob fails { Problem } {
             }
             if selection.projects.contains(value) { fail Problem { why: "duplicate project: $value" } }
             if selection.projects.len() == 128 { fail Problem { why: "at most 128 project selectors" } }
-            selection.projects.push(value)
+            selection.projects.push(value.clone())
         } else if flag == "--ext" && selection.types.len() == 0 {
             selection.types = extensions(value)?
         } else if flag == "--pack-files" && !limited {
@@ -37,7 +37,7 @@ fn subset_options(args: Vec<str>) -> CollectionJob fails { Problem } {
     if selection.projects.len() == 0 && selection.types.len() == 0 {
         fail Problem { why: "select at least one --project or --ext" }
     }
-    job.selection = .Some { value: selection }
+    job.selection = .Some { value: selection.clone() }
     job
 }
 
@@ -58,10 +58,10 @@ fn selected_packs(collection: Collection, filter: Selection, mut writer: PackWri
     let after = ""
     for pack in collection.directory.packs {
         let archive = read_pack(collection, pack, after)?
-        after = archive.paths[pack.files - 1]
+        after = archive.paths[pack.files - 1].clone()
         for source in archive.entries {
             if !selected_source(filter, source.path) { continue }
-            let project = project_name(source.path)
+            let project = project_name(source.path).clone()
             if seen.len() == 0 || (filter.projects.len() > 0 && !seen.contains(project)) { seen.push(project) }
             let _ = restore_source(source)?
             append_pack_file(mut writer, source)?
@@ -71,16 +71,5 @@ fn selected_packs(collection: Collection, filter: Selection, mut writer: PackWri
 }
 
 fn copy_selection(path: str, filter: Selection, mut writer: PackWriter) needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
-    let input = open_collection(path)?
-    try { selected_packs(input, filter, mut writer)? } catch {
-        Problem { why } => {
-            std.sys.Fs.close(input.handle)?
-            fail Problem { why }
-        },
-        std.sys.IoError { kind, .. } => {
-            std.sys.Fs.close(input.handle)?
-            fail std.sys.IoError { path, kind }
-        },
-    }
-    std.sys.Fs.close(input.handle)?
+    selected_packs(open_collection(path)?, filter, mut writer)?
 }

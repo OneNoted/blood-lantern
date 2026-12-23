@@ -16,7 +16,7 @@ fn gap_size(op: Lexeme) -> u64 fails { Problem } {
 }
 
 fn span_key(clause: Clause) -> str fails { Problem } {
-    if clause.field == "text" { return clause.value }
+    if clause.field == "text" { return clause.value.clone() }
     if clause.field == "prefix" { return "${clause.value}*" }
     fail syntax(clause.at, "proximity requires a word, phrase or prefix on each side")
 }
@@ -38,7 +38,7 @@ fn proximity(mut p: Parser, first: Clause) -> Clause fails { Problem } {
 
 fn span_hits(index: Index, keys: Vec<str>, value: str, at: u64) -> Vec<u64> fails { Problem } {
     if value.ends_with("*") {
-        let prefix = Clause { field: "prefix", value: value[0..value.len - 1], at }
+        let prefix = Clause { field: "prefix", value: value[0..value.len - 1].clone(), at }
         return prefix_hits(index, keys, prefix)?
     }
     phrase_terms(index, value.split(" "))

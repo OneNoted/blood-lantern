@@ -20,7 +20,7 @@ fn next_line(mut lines: Lines, path: str) -> str fails { Problem } {
 }
 
 fn check_budget(files: Vec<str>, path: str, incoming: u64, size: u64, rows: u64, tokens: u64) fails { Problem } {
-    if path.len == 0 || path.len > 4096 || path.contains("\x00") || !std.bytes.is_valid_utf8(path.bytes()) {
+    if path.len == 0 || path.len > 4096 || path.contains("\x00") || !std.bytes.is_valid_utf8(std.bytes.of_str(path)) {
         fail Problem { why: "invalid file name" }
     }
     if files.contains(path) { fail Problem { why: "duplicate path: $path" } }
@@ -40,12 +40,12 @@ fn source_index(path: str, text: str) -> Index fails { Problem } {
     let source = Index {}
     check_capacity(source, path, text.len, 0, 0)?
     if text.contains("\x00") { fail Problem { why: "NUL in $path" } }
-    source.files.push(path)
-    source.sources.push(text)
+    source.files.push(path.clone())
+    source.sources.push(text.clone())
     source.size = text.len
-    let cursor = Lines { raw: text }
+    let cursor = Lines { raw: text.clone() }
     while cursor.offset < text.len {
-        let body = next_line(mut cursor, path)?
+        let body = next_line(mut cursor, path)?.clone()
         if body.len == 0 { continue }
         let words = tokenize(body)
         if words.len() == 0 { continue }
@@ -63,12 +63,12 @@ fn append_source(mut index: Index, source: Index) fails { Problem } {
     check_capacity(index, path, source.size, source.lines.len(), source.tokens)?
     let file = index.files.len()
     if file == 0 {
-        index = source
+        index = source.clone()
         return
     }
     let shift = index.lines.len() << 48
-    index.files.push(path)
-    index.sources.push(source.sources[0])
+    index.files.push(path.clone())
+    index.sources.push(source.sources[0].clone())
     index.size += source.size
     index.tokens += source.tokens
     for line in source.lines {

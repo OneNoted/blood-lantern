@@ -1,7 +1,7 @@
 namespace lantern
 
 test "tree selection accepts a constrained extension set and preserves root paths" {
-    let args = ["scan", "yard.lnt", "Docs///", "--ext", ".md,BLOOD", "--dry-run"]
+    let args: Vec<str> = ["scan", "yard.lnt", "Docs///", "--ext", ".md,BLOOD", "--dry-run"]
     let opts = tree_options(args)?
     assert opts.dry && !opts.prune && opts.root == "Docs"
     assert relevant(opts, "sample.MD") && relevant(opts, "lib.blood")
@@ -16,10 +16,11 @@ test "tree selection accepts a constrained extension set and preserves root path
 }
 
 test "invalid extensions and duplicated policy switches fail before scanning" {
-    for argv in [["scan", "a", "", "--dry-run"], ["scan", "a", "docs", "--prune"],
+    let refused: Vec<Vec<str>> = [["scan", "a", "", "--dry-run"], ["scan", "a", "docs", "--prune"],
                  ["sync", "a", "docs", "--prune", "--prune"], ["scan", "a", "docs", "--ext"],
                  ["scan", "a", "d", "--ext", "md,mD"], ["scan", "a", "d", "--ext", "md,../txt"],
-                 ["scan", "a", "d", "--ext", "txt,"], ["scan", "a", "d", "--ext", "*"]] {
+                 ["scan", "a", "d", "--ext", "txt,"], ["scan", "a", "d", "--ext", "*"]]
+    for argv in refused {
         let rejected = try { let _ = tree_options(argv)?; false } catch { Problem { .. } => true }
         assert rejected
     }
@@ -28,7 +29,7 @@ test "invalid extensions and duplicated policy switches fail before scanning" {
 test "tree plans sort the complete relative path and retain old unscanned labels unless pruned" {
     let old = example_archive()?
     let opts = tree_options(["sync", "a", "yard"])?
-    let names = ["west", "a/x.md", "a-b.md"]
+    let names: Vec<str> = ["west", "a/x.md", "a-b.md"]
     let plan = tree_plan(opts, old, names)?
     assert plan.jobs.len() == 4
     assert plan.jobs[0].path == "a-b.md" && plan.jobs[1].file == "yard/a/x.md"

@@ -16,7 +16,7 @@ fn result_limit(text: str) -> u64 fails { Problem } {
     let bad = Problem { why: "expected a result limit of 1..100" }
     if text.len == 0 || text.len > 3 { fail bad }
     let n: u64 = 0
-    for c in text.bytes() {
+    for c in std.bytes.of_str(text) {
         if c < 48 || c > 57 { fail bad }
         n = n * 10 + c.to_u64() - 48
     }
@@ -126,6 +126,6 @@ fn search_files(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails 
     if opts.collection != "" { return query_collection(args, opts, query)? }
     let index = load_input(opts, args, opts.next + 1)?
     let result = ranked_search(index, query, opts)?
-    std.sys.Stdio.println(render_results(index, query, result, opts))
+    std.sys.Stdio.write_out("${render_results(index, query, result, opts)}\n")?
     if result.total == 0 { 1u8 } else { 0u8 }
 }

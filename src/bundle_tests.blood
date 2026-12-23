@@ -4,8 +4,8 @@ test "the browser payload carries a byte-exact archive, validated initial query 
     let source = archive_bytes(example_archive()?)?
     let book = reader_bundle(source, "Station </script> 雪", "red OR blue")?
     assert book.files == 2 && book.rows == 4 && book.words == 8
-    let body = Reader { data: book.data }
-    assert take(mut body, 4)? == "LNB\x01".bytes()
+    let body = Reader { data: book.data.clone() }
+    assert take(mut body, 4)? == std.bytes.of_str("LNB\x01")
     assert get_string(mut body, 120)? == "Station </script> 雪"
     assert get_string(mut body, 1024)? == "red OR blue"
     let n = number(mut body)?
@@ -25,7 +25,7 @@ test "browser annotations preserve exact scopes and symbol roles without copying
     let index = Index {}
     add_file(mut index, "a.blood", "pub fn lamp() { lamp() }")?
     add_file(mut index, "release.md", "# v1.2.3\n## Fixed\n~~~\nexample\n~~~\n")?
-    let data = std.bytes.Bytes.new()
+    let data = Vec.new<u8>()
     put_annotations(mut data, index)?
     let input = Reader { data }
     assert number(mut input)? == 3
@@ -51,16 +51,17 @@ test "browser annotations preserve exact scopes and symbol roles without copying
 
 test "invalid configuration, damaged segments and stale postings never produce a browser payload" {
     let bytes = archive_bytes(example_archive()?)?
-    for details in [["", ""], ["bad\ntitle", ""], ["Title", "bad OR"], ["Title", "line:0"]] {
+    let table3: Vec<Vec<str>> = [["", ""], ["bad\ntitle", ""], ["Title", "bad OR"], ["Title", "line:0"]]
+    for details in table3 {
         let bad = try { let _ = reader_bundle(bytes, details[0], details[1])?; false }
             catch { Problem { .. } => true }
         assert bad
     }
     let source = encode_source("a", "a a")?
-    source.data.set(5, 98u8)
+    source.data[5] = 98u8
     let archive = Archive {}
     include_source(mut archive, parse_segment(source.data)?)?
-    for raw in [archive_bytes(archive)?, bytes[0..12]] {
+    for raw in [archive_bytes(archive)?, bytes.slice(0, 12)] {
         let bad = try { let _ = reader_bundle(raw, "Valid title", "")?; false }
             catch { Problem { .. } => true }
         assert bad

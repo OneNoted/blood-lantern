@@ -16,7 +16,7 @@ fn separator(c: u8) -> bool {
 
 fn lex_query(source: str) -> Vec<Lexeme> fails { Problem } {
     if source.len > 1024 { fail syntax(1024, "query exceeds 1024 bytes") }
-    let bytes = source.bytes()
+    let bytes = std.bytes.of_str(source)
     let tokens: Vec<Lexeme> = []
     let i: u64 = 0
     while i < source.len {
@@ -28,9 +28,9 @@ fn lex_query(source: str) -> Vec<Lexeme> fails { Problem } {
         if tokens.len() == 160 { fail syntax(at, "query exceeds 160 tokens") }
         if c == 40 || c == 41 || c == 58 {
             let mark = source[at..i]
-            tokens.push(Lexeme { kind: mark, text: mark, at })
+            tokens.push(Lexeme { kind: mark.clone(), text: mark.clone(), at })
         } else if c == 34 {
-            let value = std.bytes.Bytes.new()
+            let value = Vec.new<u8>()
             while i < source.len && bytes[i] != 34 {
                 if bytes[i] == 92 {
                     i += 1
@@ -51,9 +51,9 @@ fn lex_query(source: str) -> Vec<Lexeme> fails { Problem } {
             let operator = word == "AND" || word == "OR" || word == "NOT"
             let pair = word == "NEAR" || word == "BEFORE" || word.starts_with("NEAR/") || word.starts_with("BEFORE/")
             let kind = if operator { word } else if pair { "distance" } else { "word" }
-            tokens.push(Lexeme { kind, text: word, at })
+            tokens.push(Lexeme { kind: kind.clone(), text: word.clone(), at })
         }
     }
     tokens.push(Lexeme { kind: "end", text: "", at: source.len })
-    tokens
+    tokens.clone()
 }

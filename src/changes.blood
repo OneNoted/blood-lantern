@@ -39,7 +39,7 @@ struct ChangeSet {
 
 fn change_options(args: Vec<str>) -> ChangeOptions fails { Problem } {
     if args.len() < 3 || args[1] == "" || args[2] == "" { fail Problem { why: "expected two snapshot paths" } }
-    let opts = ChangeOptions { before: args[1], after: args[2] }
+    let opts = ChangeOptions { before: args[1].clone(), after: args[2].clone() }
     let limited = false
     let i: u64 = 3
     while i < args.len() {
@@ -58,16 +58,16 @@ fn change_options(args: Vec<str>) -> ChangeOptions fails { Problem } {
             if value == "" || (value.contains("/") && value != "/") {
                 fail Problem { why: "expected one top-level directory name" }
             }
-            opts.project = value
+            opts.project = value.clone()
         } else { fail Problem { why: "unknown or repeated change option $flag" } }
     }
-    opts
+    opts.clone()
 }
 
 fn first_edit(a: str, b: str) -> Location {
     let location = Location {}
-    let left = a.bytes()
-    let right = b.bytes()
+    let left = std.bytes.of_str(a)
+    let right = std.bytes.of_str(b)
     let stop = if a.len < b.len { a.len } else { b.len }
     for i in 0..stop {
         if left[i] != right[i] { break }
@@ -102,7 +102,7 @@ fn compare_source(mut report: ChangeSet, path: str, before: Option<Segment>, aft
         }
     } else { report.added += 1 }
     if report.changes.len() < limit {
-        report.changes.push(FileChange { path, kind, before: file_stats(before), after: file_stats(after), edit })
+        report.changes.push(FileChange { path: path.clone(), kind, before: file_stats(before), after: file_stats(after), edit })
     }
 }
 

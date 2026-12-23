@@ -20,7 +20,7 @@ fn walk(mut state: Walk, opts: TreeOptions, parent: str, depth: u64) needs { std
     for entry in entries {
         let name = entry.name
         if name.starts_with(".") { continue }
-        if !std.bytes.is_valid_utf8(name.bytes()) { fail Problem { why: "invalid UTF-8 name under $dir" } }
+        if !std.bytes.is_valid_utf8(std.bytes.of_str(name)) { fail Problem { why: "invalid UTF-8 name under $dir" } }
         let label = join_path(parent, name)
         if entry.kind is .Dir {
             if name == "target" || name == "node_modules" || name == "build" || name == "dist" { continue }

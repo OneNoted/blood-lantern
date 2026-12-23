@@ -45,18 +45,18 @@ const ROW_LIMIT: u64 = 65536
 
 pub fn tokenize(text: str) -> Vec<Word> {
     let words: Vec<Word> = []
-    let bytes = text.bytes()
+    let bytes = std.bytes.of_str(text)
     let begin: u64 = 0
     for i in 0..text.len {
         let c = bytes[i]
         if c >= 128 || std.text.is_ascii_alnum(c) { continue }
         if i > begin {
-            words.push(Word { key: text[begin..i].to_lowercase(), start: begin, stop: i })
+            words.push(Word { key: std.text.lower(text[begin..i]), start: begin, stop: i })
         }
         begin = i + 1
     }
     if begin < text.len {
-        words.push(Word { key: text[begin..text.len].to_lowercase(), start: begin, stop: text.len })
+        words.push(Word { key: std.text.lower(text[begin..text.len]), start: begin, stop: text.len })
     }
     words
 }
@@ -73,14 +73,14 @@ fn byte_end(p: u64) -> u64 { p & 65535 }
 fn term_id(mut index: Index, key: str) -> u64 {
     if index.ids.lookup(key) is .Some(id) { return id }
     let id = index.terms.len()
-    index.ids.put(key, id)
-    index.terms.push(Term { key })
+    index.ids.put(key.clone(), id)
+    index.terms.push(Term { key: key.clone() })
     id
 }
 
 fn append_line(mut index: Index, line: Line, words: Vec<Word>) {
     let row = index.lines.len()
-    index.lines.push(line)
+    index.lines.push(line.clone())
     index.tokens += words.len()
     for i in 0..words.len() {
         let word = words[i]

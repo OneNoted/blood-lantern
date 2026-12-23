@@ -13,7 +13,7 @@ pub struct Clause {
 
 fn line_number(text: str, at: u64) -> u64 fails { Problem } {
     let n: u64 = 0
-    let bytes = text.bytes()
+    let bytes = std.bytes.of_str(text)
     for i in 0..text.len {
         let c = bytes[i]
         if c < 48 || c > 57 { fail syntax(at + i, "expected a decimal line number") }
@@ -41,19 +41,19 @@ fn make_clause(field: str, arg: Lexeme) -> Clause fails { Problem } {
         fail syntax(arg.at, "expected one top-level directory name")
     }
     if field == "path" || field == "project" || field == "scope" || symbol_field(field) {
-        return Clause { field, value: arg.text, at: arg.at }
+        return Clause { field: field.clone(), value: arg.text.clone(), at: arg.at }
     }
     if field == "version" {
         let value = version_key(arg.text)
         if value.len == 0 { fail syntax(arg.at, "expected a semantic version or Unreleased") }
-        return Clause { field, value, at: arg.at }
+        return Clause { field: field.clone(), value, at: arg.at }
     }
     if field == "kind" || field == "access" || field == "section" || field == "heading" {
-        let value = arg.text.to_lowercase()
+        let value = std.text.lower(arg.text)
         if field == "access" && value != "public" && value != "private" {
             fail syntax(arg.at, "expected public or private")
         }
-        return Clause { field, value, at: arg.at }
+        return Clause { field: field.clone(), value, at: arg.at }
     }
     if field == "line" { return line_filter(arg)? }
     if field == "ext" {
@@ -61,7 +61,7 @@ fn make_clause(field: str, arg: Lexeme) -> Clause fails { Problem } {
         if suffix.len == 0 || suffix.contains("/") || suffix.contains(".") {
             fail syntax(arg.at, "expected a single extension")
         }
-        return Clause { field, value: suffix.to_lowercase(), at: arg.at }
+        return Clause { field: field.clone(), value: std.text.lower(suffix), at: arg.at }
     }
     if field == "prefix" { return word_prefix(arg.text, arg.at)? }
     if field == "text" {
@@ -75,8 +75,8 @@ fn make_clause(field: str, arg: Lexeme) -> Clause fails { Problem } {
         let words = tokenize(arg.text)
         if words.len() == 0 || words.len() > 32 { fail syntax(arg.at, "expected 1..32 terms") }
         let keys: Vec<str> = []
-        for word in words { keys.push(word.key) }
-        return Clause { field, value: std.text.join(keys, " "), at: arg.at }
+        for word in words { keys.push(word.key.clone()) }
+        return Clause { field: field.clone(), value: std.text.join(keys, " "), at: arg.at }
     }
     fail syntax(arg.at, "unknown field $field")
 }

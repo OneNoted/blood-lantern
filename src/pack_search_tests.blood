@@ -3,13 +3,14 @@ namespace lantern
 test "collection input excludes loose sources, archives and unsupported commands" {
     let opts = search_options(["search", "--collection", "shelf.lnc", "--json", "abc"])?
     assert opts.collection == "shelf.lnc" && opts.json && opts.next == 4
-    for args in [
+    let table10: Vec<Vec<str>> = [
         ["count", "--collection", "x", "--index", "y"],
         ["search", "--index", "x", "--collection", "y"],
         ["search", "--collection", "a", "--collection", "b"],
         ["count", "--collection", ""], ["count", "--collection"],
         ["session", "--collection", "x"], ["suggest", "--collection", "x"],
-    ] {
+    ]
+    for args in table10 {
         let why = try { let _ = search_options(args)?; "" } catch { Problem { why } => why }
         assert why != ""
     }

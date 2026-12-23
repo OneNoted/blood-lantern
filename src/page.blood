@@ -25,7 +25,7 @@ fn cursor_number(value: str) -> u64 fails { Problem } {
     let bad = Problem { why: "invalid page cursor" }
     if value.len == 0 || value.len > 10 || (value.len > 1 && value.byte(0) == 48) { fail bad }
     let result: u64 = 0
-    for byte in value.bytes() {
+    for byte in std.bytes.of_str(value) {
         if byte < 48 || byte > 57 { fail bad }
         result = result * 10 + byte.to_u64() - 48
     }
@@ -35,7 +35,7 @@ fn cursor_number(value: str) -> u64 fails { Problem } {
 
 fn cursor_token(stamp: u64, score: u64, row: u64) -> str {
     let body = "p1.$stamp.$score.$row"
-    "$body.${checksum(body.bytes())}"
+    "$body.${checksum(std.bytes.of_str(body))}"
 }
 
 fn page_request(value: str) -> PageRequest fails { Problem } {
@@ -51,27 +51,27 @@ fn page_request(value: str) -> PageRequest fails { Problem } {
     PageRequest { enabled: true, resume: true, stamp, score, row }
 }
 
-fn note_sources(mut signature: std.bytes.Bytes, index: Index) {
+fn note_sources(mut signature: Vec<u8>, index: Index) {
     for i in 0..index.files.len() {
         let path = index.files[i]
         let text = index.sources[i]
         put_number(mut signature, path.len)
-        put_number(mut signature, checksum(path.bytes()))
+        put_number(mut signature, checksum(std.bytes.of_str(path)))
         put_number(mut signature, text.len)
-        put_number(mut signature, checksum(text.bytes()))
+        put_number(mut signature, checksum(std.bytes.of_str(text)))
     }
 }
 
-fn page_window(request: PageRequest, query: Query, signature: std.bytes.Bytes) -> PageWindow fails { Problem } {
+fn page_window(request: PageRequest, query: Query, signature: Vec<u8>) -> PageWindow fails { Problem } {
     if !request.enabled { return PageWindow {} }
-    let header = "p1".bytes()
+    let header = std.bytes.of_str("p1")
     put_string(mut header, plan(query))
     header.push_bytes(signature)
     let stamp = checksum(header)
     if request.resume && request.stamp != stamp {
         fail Problem { why: "page cursor belongs to a different query or snapshot" }
     }
-    PageWindow { request, stamp }
+    PageWindow { request: request.clone(), stamp }
 }
 
 fn skip_hit(mut window: PageWindow, score: u64, row: u64) -> bool {

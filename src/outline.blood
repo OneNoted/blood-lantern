@@ -44,13 +44,13 @@ fn section_match(index: Index, line: Line, clause: Clause) -> bool {
         return line.number == item.first && (clause.value == "heading" || clause.value == item.kind)
     }
     if clause.field == "heading" {
-        return line.number == item.first && item.name.to_lowercase().contains(clause.value)
+        return line.number == item.first && std.text.lower(item.name).contains(clause.value)
     }
     if clause.field != "section" { return false }
     let cursor = line.scope
     while cursor != NO_SCOPE {
         let owner = index.scopes[cursor]
-        if owner.name.to_lowercase().contains(clause.value) { return true }
+        if std.text.lower(owner.name).contains(clause.value) { return true }
         cursor = owner.parent
     }
     false

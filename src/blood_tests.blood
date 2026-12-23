@@ -2,9 +2,9 @@ namespace lantern
 
 fn signal_module() -> str {
     let source = "namespace rail.west\n\npub struct Lamp { state: bool }\n"
-    source.push("impl Lamp {\n    pub fn switch_on(self: Lamp) -> bool\n")
+    source.push("impl Lamp {\n    pub fn switch_on(own: Lamp) -> bool\n")
     source.push("        needs { Reader } fails { Fault } {\n")
-    source.push("        if self.state { return flip(self.state); }\n")
+    source.push("        if own.state { return flip(own.state); }\n")
     source.push("        return false;\n    }\n}\n")
     source.push("fn flip(on: bool) -> bool { !on }\n")
     source.push("test \"turn on lamp\" { assert flip(false) }\n")

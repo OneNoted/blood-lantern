@@ -27,14 +27,14 @@ fn section(mut index: Index, mut scan: Markdown, level: u64, name: str, row: u64
     let parent = scan.current
     let version = release_label(name)
     let kind = if version.len > 0 { "release" } else { "heading" }
-    let full = name
+    let full = name.clone()
     if parent != NO_SCOPE {
         let owner = index.scopes[parent]
         if owner.full.len + name.len + 3 <= 1024 { full = "${owner.full} / $name" }
-        if version.len == 0 { version = owner.version }
+        if version.len == 0 { version = owner.version.clone() }
     }
     scan.current = index.scopes.len()
-    index.scopes.push(Scope { file, first, last: first, name, full, kind, parent, level, version })
+    index.scopes.push(Scope { file, first, last: first, name: name.clone(), full: full.clone(), kind: kind.clone(), parent, level, version: version.clone() })
     index.lines[row].scope = scan.current
 }
 
@@ -73,7 +73,7 @@ fn heading_label(text: str) -> str {
 
 fn markdown_line(mut index: Index, mut scan: Markdown, raw: str, row: u64, indexed: bool) {
     if indexed { index.lines[row].scope = scan.current }
-    let previous = scan.pending
+    let previous = scan.pending.clone()
     scan.pending = ""
     let indent = run_width(raw, 32)
     let body = if indent > 3 { "" } else { raw[indent..raw.len].trim_end() }
@@ -105,11 +105,11 @@ fn markdown_line(mut index: Index, mut scan: Markdown, raw: str, row: u64, index
 }
 
 fn markdown_source(mut index: Index, first: u64, text: str, path: str) fails { Problem } {
-    let cursor = Lines { raw: text }
+    let cursor = Lines { raw: text.clone() }
     let scan = Markdown {}
     let row = first
     while cursor.offset < text.len {
-        let body = next_line(mut cursor, path)?
+        let body = next_line(mut cursor, path)?.clone()
         let indexed = row < index.lines.len() && index.lines[row].number == cursor.number
         markdown_line(mut index, mut scan, body, row, indexed)
         if indexed { row += 1 }

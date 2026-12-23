@@ -15,7 +15,7 @@ fn neighbor(raw: str, origin: u64, limit: u64, number: u64) -> Neighbor {
         stop = origin + 144
         while !boundary(raw, stop) { stop -= 1 }
     }
-    Neighbor { number, origin, bytes, text: raw[origin..stop] }
+    Neighbor { number, origin, bytes, text: raw[origin..stop].clone() }
 }
 
 fn previous_origin(raw: str, end: u64) -> u64 {

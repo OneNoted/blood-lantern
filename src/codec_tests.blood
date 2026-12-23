@@ -1,23 +1,24 @@
 namespace lantern
 
-fn read_segment(data: std.bytes.Bytes) -> Index fails { Problem } {
+fn read_segment(data: Vec<u8>) -> Index fails { Problem } {
     restore_source(parse_segment(data)?)?
 }
 
-fn segment_error(data: std.bytes.Bytes) -> str {
+fn segment_error(data: Vec<u8>) -> str {
     try { let _ = read_segment(data)?; "" } catch { Problem { why } => why }
 }
 
 test "canonical unsigned varints change width only at powers of 128" {
-    let output = std.bytes.Bytes.new()
+    let output = Vec.new<u8>()
     let values = [0u64, 1, 127, 128, 16383, 16384, 0x0fffffff, 0x10000000, 0xffffffff]
     for n in values { put_number(mut output, n) }
     assert output.len() == 24
-    let input = Reader { data: output }
+    let input = Reader { data: output.clone() }
     for n in values { assert number(mut input)? == n }
     assert input.pos == output.len()
-    for raw in ["", "\x80", "\x80\x00", "\xff\xff\xff\xff\x10", "\x80\x80\x80\x80\x80\x00"] {
-        let r = Reader { data: raw.bytes() }
+    let damaged_numbers: Vec<Vec<u8>> = [[], [0x80], [0x80, 0], [0xff, 0xff, 0xff, 0xff, 0x10], [0x80, 0x80, 0x80, 0x80, 0x80, 0]]
+    for raw in damaged_numbers {
+        let r = Reader { data: raw.clone() }
         let rejected = try { let _ = number(mut r)?; false } catch { Problem { .. } => true }
         assert rejected
     }
@@ -57,7 +58,7 @@ test "segments round trip original bytes across blanks and case folds with diffe
 
 test "all truncated prefixes and surplus bytes are rejected" {
     let data = encode_source("a", "\nRail signal\nsignal box")?.data
-    for i in 0..data.len() { assert segment_error(data[0..i]) != "" }
+    for i in 0..data.len() { assert segment_error(data.slice(0, i)) != "" }
     data.push(0u8)
     assert segment_error(data).contains("trailing")
 }
@@ -66,30 +67,30 @@ test "invalid row references, repeated positions, width errors and malformed tex
     let saved = encode_source("a", "a a")?
     for offset in [0u64, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] {
         let data = saved.data.clone()
-        data.set(offset, 0u8)
+        data[offset] = 0u8
         assert segment_error(data) != ""
     }
     let bad = saved.data.clone()
-    bad.set(3, 255u8)
+    bad[3] = 255u8
     assert segment_error(bad).contains("UTF-8")
     let unicode = encode_source("a", "雪")?.data
-    unicode.set(unicode.len() - 1, 1u8)
+    unicode[unicode.len() - 1] = 1
     assert segment_error(unicode).contains("span")
 }
 
 test "the inverse table requires one ordered term per token and one list per key" {
     let saved = encode_source("a", "a b")?
     let duplicate = saved.data.clone()
-    duplicate.set(16, 1u8)
+    duplicate[16] = 1u8
     assert segment_error(duplicate).contains("repeated posting")
     let order = duplicate.clone()
-    order.set(12, 2u8)
+    order[12] = 2u8
     assert segment_error(order).contains("dictionary out of order")
     let same = saved.data.clone()
-    same.set(5, 65u8)
+    same[5] = 65u8
     assert segment_error(same).contains("duplicate term")
     let adjacent = saved.data.clone()
-    adjacent.set(17, 3u8)
+    adjacent[17] = 3u8
     assert segment_error(adjacent).contains("postings out of order")
 }
 

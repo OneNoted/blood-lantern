@@ -11,7 +11,7 @@ struct Book {
 
 fn begin_book(title: str, initial: str) -> Book fails { Problem } {
     check_title(title)?
-    let book = Book { title, initial }
+    let book = Book { title: title.clone(), initial: initial.clone() }
     if initial.len > 0 {
         if initial.contains("\n") || initial.contains("\r") { fail Problem { why: "expected one query line" } }
         book.prefixes = prefix_limits(parse_query(initial)?)
@@ -19,21 +19,21 @@ fn begin_book(title: str, initial: str) -> Book fails { Problem } {
     book
 }
 
-fn book_pack(mut book: Book, pack: Pack, data: std.bytes.Bytes) -> Bundle fails { Problem } {
+fn book_pack(mut book: Book, pack: Pack, data: Vec<u8>) -> Bundle fails { Problem } {
     let archive = unpack(data, pack, book.after)?
     let index = materialize(archive, true)?
     if book.prefixes.len() != 0 { note_words(mut book.prefixes, vocabulary(index))? }
     let payload = encode_bundle(index, data, book.title, book.initial)?
     if book.sites + payload.sites > 8388608 { fail Problem { why: "book exceeds 8388608 symbol sites" } }
-    book.after = archive.paths[pack.files - 1]
+    book.after = archive.paths[pack.files - 1].clone()
     book.sites += payload.sites
     book.seals.push(payload.seal)
     payload
 }
 
-fn book_manifest(book: Book, d: Directory) -> std.bytes.Bytes fails { Problem } {
+fn book_manifest(book: Book, d: Directory) -> Vec<u8> fails { Problem } {
     if book.seals.len() != d.packs.len() { fail Problem { why: "incomplete browser collection" } }
-    let output = "LNW\x01".bytes()
+    let output = std.bytes.of_str("LNW\x01")
     put_string(mut output, book.title)
     put_string(mut output, book.initial)
     for count in [d.packs.len(), d.files, d.size, d.rows, d.tokens, book.sites] {

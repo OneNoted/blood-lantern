@@ -17,17 +17,17 @@ fn sorted_cursor(archive: Archive) -> PackCursor fails { Problem } {
     PackCursor { active: sorted }
 }
 
-fn read_snapshot(handle: std.os.Fd, size: u64) -> Snapshot needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
-    let magic = at_offset(handle, 0, ARCHIVE_MAGIC.len)?
-    if magic == COLLECTION_MAGIC.bytes() {
-        let directory = read_directory(handle, size)?
-        let source = Collection { handle, directory }
-        return Snapshot { source: .Some { value: source }, files: directory.files }
+fn read_snapshot(move data: Vec<u8>) -> Snapshot fails { Problem } {
+    let magic = at_offset(data, 0, ARCHIVE_MAGIC.len)?
+    if magic == std.bytes.of_str(COLLECTION_MAGIC) {
+        let directory = read_directory(data)?
+        let files = directory.files
+        return Snapshot { source: .Some(Collection { data, directory }), files }
     }
-    if magic != ARCHIVE_MAGIC.bytes() || size > ARCHIVE_LIMIT {
+    if magic != std.bytes.of_str(ARCHIVE_MAGIC) || data.len() > ARCHIVE_LIMIT {
         fail Problem { why: "expected a Lantern index or collection" }
     }
-    let archive = open_archive(at_offset(handle, 0, size)?)?
+    let archive = open_archive(data)?
     Snapshot { cursor: sorted_cursor(archive)?, files: archive.paths.len() }
 }
 
@@ -36,23 +36,8 @@ fn open_snapshot(path: str) -> Snapshot needs { std.sys.Fs } fails { Problem, st
     if !(info.kind is .File) || info.len < 13 || info.len > PACK_BYTES {
         fail Problem { why: "expected a regular snapshot file: $path" }
     }
-    let handle = std.sys.Fs.open(path, .Read)?
-    let result = try { read_snapshot(handle, info.len)? } catch {
-        Problem { why } => {
-            std.sys.Fs.close(handle)?
-            fail Problem { why: "$path: $why" }
-        },
-        std.sys.IoError { kind, .. } => {
-            std.sys.Fs.close(handle)?
-            fail std.sys.IoError { path, kind }
-        },
-    }
-    if result.source is .None { std.sys.Fs.close(handle)? }
-    result
-}
-
-fn close_snapshot(snapshot: Snapshot) needs { std.sys.Fs } fails { std.sys.IoError } {
-    if snapshot.source is .Some(collection) { std.sys.Fs.close(collection.handle)? }
+    let data = std.sys.Fs.read(path)?
+    try { read_snapshot(move data)? } catch { Problem { why } => fail Problem { why: "$path: $why" } }
 }
 
 fn next_label(mut snapshot: Snapshot) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
@@ -61,11 +46,11 @@ fn next_label(mut snapshot: Snapshot) -> str needs { std.sys.Fs } fails { Proble
         if snapshot.cursor.next == collection.directory.packs.len() { return "" }
         next_pack(mut snapshot.cursor, collection)?
     }
-    snapshot.cursor.active.paths[snapshot.cursor.pos]
+    snapshot.cursor.active.paths[snapshot.cursor.pos].clone()
 }
 
 fn merge_label(a: str, b: str) -> str {
-    if a == "" || (b != "" && b < a) { b } else { a }
+    if a == "" || (b != "" && b < a) { b.clone() } else { a.clone() }
 }
 
 fn compare_snapshots(mut left: Snapshot, mut right: Snapshot, opts: ChangeOptions) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
@@ -90,30 +75,6 @@ fn compare_snapshots(mut left: Snapshot, mut right: Snapshot, opts: ChangeOption
 
 fn snapshot_changes(opts: ChangeOptions) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let left = open_snapshot(opts.before)?
-    let result = try {
-        let right = open_snapshot(opts.after)?
-        let output = try { compare_snapshots(mut left, mut right, opts)? } catch {
-            Problem { why } => {
-                close_snapshot(right)?
-                fail Problem { why }
-            },
-            std.sys.IoError { path, kind } => {
-                close_snapshot(right)?
-                fail std.sys.IoError { path, kind }
-            },
-        }
-        close_snapshot(right)?
-        output
-    } catch {
-        Problem { why } => {
-            close_snapshot(left)?
-            fail Problem { why }
-        },
-        std.sys.IoError { path, kind } => {
-            close_snapshot(left)?
-            fail std.sys.IoError { path, kind }
-        },
-    }
-    close_snapshot(left)?
-    result
+    let right = open_snapshot(opts.after)?
+    compare_snapshots(mut left, mut right, opts)?
 }

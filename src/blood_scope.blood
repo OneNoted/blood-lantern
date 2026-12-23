@@ -37,14 +37,14 @@ fn declaration(tokens: Vec<Code>) -> Option<Declaration> {
     let title = if kind == "test" { "title" } else { "name" }
     if tokens[first].role != title { return .None }
     let last = first
-    let name = tokens[first].value
+    let name = tokens[first].value.clone()
     while last + 2 < tokens.len() && tokens[last + 1].value == "." && tokens[last + 2].role == "name" {
         last += 2
         if name.len > 512 { return .None }
         name.push(".${tokens[last].value}")
     }
     if name.len == 0 || name.len > 512 { return .None }
-    .Some { value: Declaration { kind, name, first, last, public } }
+    .Some { value: Declaration { kind: kind.clone(), name, first, last, public } }
 }
 
 fn active_body(state: BloodScan) -> u64 {
@@ -55,7 +55,7 @@ fn active_body(state: BloodScan) -> u64 {
 fn close_body(mut index: Index, mut state: BloodScan, number: u64) {
     let i = state.open.len() - 1
     index.scopes[state.open[i].scope].last = number
-    let _ = state.open.pop_opt()
+    let _ = try state.open.pop()
 }
 
 fn allow_declaration(index: Index, state: BloodScan) -> bool {
@@ -78,8 +78,8 @@ fn open_body(mut index: Index, mut state: BloodScan, item: Declaration, file: u6
     if item.kind == "namespace" { state.space = item.name.clone() }
     else if prefix.len > 0 && prefix.len + item.name.len < 1024 { full = "$prefix.${item.name}" }
     index.scopes.push(Scope {
-        file, first: number, last: number, name: item.name, full,
-        kind: item.kind, parent, public: item.public,
+        file, first: number, last: number, name: item.name.clone(), full: full.clone(),
+        kind: item.kind.clone(), parent, public: item.public,
     })
     if item.kind != "namespace" && item.kind != "const" && item.kind != "type" {
         state.open.push(Body { scope: id, depth: state.depth })

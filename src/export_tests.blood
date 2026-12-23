@@ -5,11 +5,12 @@ test "HTML export distinguishes unsafe or repeated flags and empty output paths"
     assert opts.title == "Junction" && opts.archive == "a.lnt" && opts.output == "file.html"
     let query = export_options(["export", "a.lnt", "file.html", "--query", "lamp", "--title", "Yard"])?
     assert query.initial == "lamp" && query.title == "Yard"
-    for args in [["export", "a"], ["export", "a", ""], ["export", "a", "web.png"],
+    let table7: Vec<Vec<str>> = [["export", "a"], ["export", "a", ""], ["export", "a", "web.png"],
         ["export", "a", "web.html", "--title"], ["export", "a", "web.html", "--title", ""],
         ["export", "a", "web.html", "--title", "One", "--title", "Two"],
         ["export", "a", "web.html", "--query", "lamp", "--query", "rail"],
-        ["export", "a", "web.html", "--query", "a\nb"], ["export", "a", "web.html", "--query", " "]] {
+        ["export", "a", "web.html", "--query", "a\nb"], ["export", "a", "web.html", "--query", " "]]
+    for args in table7 {
         let rejected = try { let _ = export_options(args)?; false } catch { Problem { .. } => true }
         assert rejected
     }
@@ -32,12 +33,13 @@ test "collection export keeps explicit input selection and bounded standalone da
     let opts = export_options(["export", "--collection", "shelf.lnc", "notes.html", "--query", "lamp"])?
     assert opts.collection && opts.archive == "shelf.lnc" && opts.output == "notes.html" && opts.initial == "lamp"
     assert !export_options(["export", "shelf.lnt", "notes.html"])?.collection
-    for args in [["export", "--collection", "page.html"], ["export", "--collection", "", "a.html"],
-        ["export", "index", "a.html", "--collection", "books"]] {
+    let table8: Vec<Vec<str>> = [["export", "--collection", "page.html"], ["export", "--collection", "", "a.html"],
+        ["export", "index", "a.html", "--collection", "books"]]
+    for args in table8 {
         let why = try { let _ = export_options(args)?; "" } catch { Problem { why } => why }
         assert why != ""
     }
-    let raw = "</script> & <b>unsafe</b>".bytes()
+    let raw = std.bytes.of_str("</script> & <b>unsafe</b>")
     let node = pack_element(raw, false)
     let manifest = pack_element(raw, true)
     assert std.text.from_utf8_lossy(node.view_of()).starts_with("<script class=\"pack\"")
@@ -49,17 +51,18 @@ test "the reader can start on any supported facet without exposing free text in 
     let defaults = export_options(["export", "a.lnt", "a.html"])?
     assert defaults.group == "path"
     for field in ["path", "project", "dir", "ext", "version", "kind", "scope", "access"] {
-        let options = export_options(["export", "--collection", "shelf", "a.html", "--group", field, "--query", "lamp"])?
+        let options = export_options(["export", "--collection", "shelf", "a.html", "--group", field.clone(), "--query", "lamp"])?
         assert options.group == field && options.initial == "lamp"
-        let assets = WebAssets { body: "", style: "", scripts: [], group: field }
+        let assets = WebAssets { body: "", style: "", scripts: [], group: field.clone() }
         let bytes = reader_head(assets)
         assert std.text.from_utf8_lossy(bytes.view_of()).contains("<body data-group=\"$field\">")
     }
-    for args in [
+    let table9: Vec<Vec<str>> = [
         ["export", "x", "x.html", "--group"], ["export", "x", "x.html", "--group", "unknown"],
         ["export", "x", "x.html", "--group", "path", "--group", "project"],
         ["export", "x", "x.html", "--group", "path\"><b>"],
-    ] {
+    ]
+    for args in table9 {
         let rejected = try { let _ = export_options(args)?; false } catch { Problem { .. } => true }
         assert rejected
     }

@@ -39,17 +39,17 @@ fn locate_target(index: Index, target: Target) -> Decision fails { Problem } {
     if row < index.lines.len() {
         let line = index.lines[row]
         if line.file == file && line.number == target.line {
-            return Decision { line, hit: Hit { row }, status: "excluded" }
+            return Decision { line: line.clone(), hit: Hit { row }, status: "excluded" }
         }
     }
-    let cursor = Lines { raw: index.sources[file] }
+    let cursor = Lines { raw: index.sources[file].clone() }
     if row > 0 && index.lines[row - 1].file == file {
         let prior = index.lines[row - 1]
         cursor.offset = prior.origin
         cursor.number = prior.number - 1
     }
     while cursor.offset < cursor.raw.len && cursor.number < target.line {
-        let text = next_line(mut cursor, target.path)?
+        let text = next_line(mut cursor, target.path)?.clone()
         if cursor.number == target.line {
             let line = Line { file, number: target.line, origin: cursor.origin, text, length: 0 }
             return Decision { line, hit: Hit { row: ROW_LIMIT } }

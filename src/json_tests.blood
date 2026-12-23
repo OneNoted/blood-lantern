@@ -4,7 +4,7 @@ test "JSON strings protect byte controls, markup delimiters and quotes without l
     let source = "\"queue\"\n\\\x00\t<雪>&"
     assert quote(source) == "\"\\\"queue\\\"\\u000a\\\\\\u0000\\u0009\\u003c雪\\u003e\\u0026\""
     assert !quote("</script>").contains("<")
-    assert quote("A\xE2\x80\xA8B") == "\"A\\u2028B\""
+    assert quote("A\u{2028}B") == "\"A\\u2028B\""
 }
 
 test "reports retain raw offsets, expose optional evidence and preserve empty arrays" {

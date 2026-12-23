@@ -39,7 +39,7 @@ fn text_rows(groups: Vec<u64>, size: u64, clause: u64, negate: bool) -> Vec<u64>
 fn file_filter(path: str, clause: Clause) -> bool {
     if clause.field == "path" { return path.contains(clause.value) }
     if clause.field == "project" { return project_name(path) == clause.value }
-    if clause.field == "ext" { return path.to_lowercase().ends_with(".${clause.value}") }
+    if clause.field == "ext" { return std.text.lower(path).ends_with(".${clause.value}") }
     true
 }
 

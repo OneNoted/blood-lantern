@@ -12,7 +12,7 @@ pub struct Suggestions {
 }
 
 fn vocabulary(index: Index) -> Vec<str> {
-    if index.lexicon.len() == index.terms.len() { return index.lexicon }
+    if index.lexicon.len() == index.terms.len() { return index.lexicon.clone() }
     let keys: Vec<str> = index.ids.keys()
     keys.sort()
     keys
@@ -31,7 +31,7 @@ fn prefix_start(keys: Vec<str>, prefix: str) -> u64 {
 
 fn plain_word(text: str) -> bool {
     if text.len == 0 { return false }
-    for c in text.bytes() {
+    for c in std.bytes.of_str(text) {
         if c < 128 && !std.text.is_ascii_alnum(c) { return false }
     }
     true
@@ -42,7 +42,7 @@ fn suggestion_key(raw: str) -> str fails { Problem } {
     if raw.len > 1024 || !plain_word(raw) {
         fail Problem { why: "expected a single word prefix up to 1024 bytes or *" }
     }
-    raw.to_lowercase()
+    std.text.lower(raw)
 }
 
 fn suggestions(index: Index, prefix: str, limit: u64) -> Suggestions {
@@ -61,10 +61,10 @@ fn suggestions(index: Index, prefix: str, limit: u64) -> Suggestions {
     finish_heap(mut top)
     for candidate in top {
         output.hits.push(Suggestion {
-            word: keys[candidate.row], lines: candidate.score >> 32, uses: candidate.score & 0xffffffff,
+            word: keys[candidate.row].clone(), lines: candidate.score >> 32, uses: candidate.score & 0xffffffff,
         })
     }
-    output
+    output.clone()
 }
 
 fn suggestion_report(matches: Suggestions, json: bool) -> str {
@@ -86,6 +86,6 @@ fn suggest_files(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails
     let key = suggestion_key(args[opts.next])?
     let index = load_input(opts, args, opts.next + 1)?
     let matches = suggestions(index, key, opts.limit)
-    std.sys.Stdio.println(suggestion_report(matches, opts.json))
+    std.sys.Stdio.write_out("${suggestion_report(matches, opts.json)}\n")?
     if matches.total == 0 { 1u8 } else { 0u8 }
 }

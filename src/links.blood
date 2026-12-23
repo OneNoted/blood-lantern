@@ -25,7 +25,7 @@ struct Links {
 fn line_symbols(index: Index, target: Target) -> Links fails { Problem } {
     let note = locate_target(index, target)?
     let row = note.hit.row
-    if row == ROW_LIMIT || !target.path.to_lowercase().ends_with(".blood") { return Links {} }
+    if row == ROW_LIMIT || !std.text.lower(target.path).ends_with(".blood") { return Links {} }
     let candidates: Vec<LineSymbol> = []
     let order: Vec<u64> = []
     for name in index.symbols.keys() {
@@ -37,13 +37,13 @@ fn line_symbols(index: Index, target: Target) -> Links fails { Problem } {
         while end < sites.len() && line_id(sites[end]) == row { end += 1 }
         let start = byte_start(sites[at])
         order.push((start << 32) | candidates.len())
-        candidates.push(LineSymbol { name, start, stop: byte_end(sites[at]), local: end - at })
+        candidates.push(LineSymbol { name: name.clone(), start, stop: byte_end(sites[at]), local: end - at })
     }
     order.sort()
     let links = Links { distinct: order.len() }
     for key in order {
         if links.names.len() == 100 { break }
-        links.names.push(candidates[key & 0xffffffff])
+        links.names.push(candidates[key & 0xffffffff].clone())
     }
     links
 }
@@ -51,7 +51,7 @@ fn line_symbols(index: Index, target: Target) -> Links fails { Problem } {
 fn note_occurrence(mut sites: Occurrences, index: Index, point: u64) {
     if sites.count == 0 {
         let line = index.lines[line_id(point)]
-        sites.path = index.files[line.file]
+        sites.path = index.files[line.file].clone()
         sites.line = line.number
         sites.start = byte_start(point)
         sites.stop = byte_end(point)
@@ -106,7 +106,7 @@ fn links_index(index: Index, target: Target, json: bool) -> str fails { Problem 
 }
 
 fn local_links(collection: Collection, target: Target) -> Links needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
-    let request = SourceRequest { path: "", label: target.path, collection: true }
+    let request = SourceRequest { path: "", label: target.path.clone(), collection: true }
     let local = Index {}
     add_file(mut local, target.path, read_catalog(collection, request)?)?
     line_symbols(local, target)?
@@ -117,7 +117,7 @@ fn links_book(collection: Collection, target: Target, json: bool) -> str needs {
     let after = ""
     for pack in collection.directory.packs {
         let archive = read_pack(collection, pack, after)?
-        after = archive.paths[pack.files - 1]
+        after = archive.paths[pack.files - 1].clone()
         if links.distinct > 0 { count_links(mut links, materialize(archive, false)?) }
     }
     if json { links_json(links) } else { links_text(links) }

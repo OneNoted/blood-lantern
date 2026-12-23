@@ -12,7 +12,7 @@ fn excerpt(text: str, hit: Hit) -> Excerpt {
     let left = if hit.start > before { hit.start - before } else { 0u64 }
     if left + 144 > text.len { left = text.len - 144 }
     let right = left + 144
-    let bytes = text.bytes()
+    let bytes = std.bytes.of_str(text)
     while (bytes[left] & 192) == 128 { left += 1 }
     while right < text.len && (bytes[right] & 192) == 128 { right -= 1 }
     Excerpt { left, right }

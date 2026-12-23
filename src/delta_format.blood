@@ -16,8 +16,8 @@ fn line_change(file: FileMatches, i: u64, path: str, kind: str) -> LineChange {
     }
     let span = excerpt(line.text, hit)
     LineChange {
-        path, kind, number: line.number, origin: line.origin, bytes: line.text.len,
-        start: hit.start, stop: hit.stop, offset: span.left, snippet: line.text[span.left..span.right],
+        path: path.clone(), kind: kind.clone(), number: line.number, origin: line.origin, bytes: line.text.len,
+        start: hit.start, stop: hit.stop, offset: span.left, snippet: line.text[span.left..span.right].clone(),
     }
 }
 

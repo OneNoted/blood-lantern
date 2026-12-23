@@ -19,7 +19,7 @@ struct Parser {
     query: Query = Query {}
 }
 
-fn here(p: Parser) -> Lexeme { p.stream[p.pos] }
+fn here(p: Parser) -> Lexeme { p.stream[p.pos].clone() }
 
 fn accept(mut p: Parser, kind: str) -> bool {
     if here(p).kind != kind { return false }
@@ -30,7 +30,7 @@ fn accept(mut p: Parser, kind: str) -> bool {
 fn emit(mut p: Parser, op: Op) -> u64 fails { Problem } {
     let id = p.query.ops.len()
     if id >= 96 { fail syntax(here(p).at, "query exceeds 96 operations") }
-    p.query.ops.push(op)
+    p.query.ops.push(op.clone())
     id
 }
 
@@ -42,7 +42,7 @@ fn intern(mut p: Parser, clause: Clause) -> u64 fails { Problem } {
             prior.right == clause.right && prior.distance == clause.distance { return i }
     }
     if total >= 32 { fail syntax(clause.at, "query exceeds 32 distinct clauses") }
-    p.query.clauses.push(clause)
+    p.query.clauses.push(clause.clone())
     total
 }
 
@@ -114,5 +114,5 @@ pub fn plan(query: Query) -> str {
         else if op.name == "NOT" { parts.push("NOT ${parts[op.left]}") }
         else { parts.push("(${parts[op.left]} ${op.name} ${parts[op.right]})") }
     }
-    parts[query.root]
+    parts[query.root].clone()
 }

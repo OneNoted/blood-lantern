@@ -1,55 +1,11 @@
-[tools]
-rust = "1.96.1"
-
-[tools."cargo:AfkaraLP/transfusion"]
-version = "rev:543fb88ec255ab785ac9098b5693c81f5394a580"
-locked = true
-install_env = { TRANSFUSION_RUNTIME = "0", CARGO_BUILD_JOBS = "2", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
-
 [tasks.check]
-run = "transfusion check"
+run = "blood check"
+
+[tasks.lint]
+run = "blood lint $(git ls-files '*.blood')"
 
 [tasks.test]
-depends = ["check"]
-run = "transfusion test"
+run = "blood test"
 
-[tasks.run]
-run = "transfusion run --"
-
-[tasks.bench]
-run = "python3 tests/scale.py"
-
-[tasks.bench-reader]
-run = "python3 tests/reader_scale.py"
-
-[tasks.oracle]
-run = [
-    "python3 tests/concord.py",
-    "python3 tests/ranking.py",
-    "python3 tests/why.py",
-    "python3 tests/pages.py",
-    "python3 tests/archive.py",
-    "python3 tests/session.py",
-    "python3 tests/update.py",
-    "python3 tests/trees.py",
-    "python3 tests/collection.py",
-    "python3 tests/reuse.py",
-    "python3 tests/changes.py",
-    "python3 tests/delta.py",
-    "python3 tests/subset.py",
-    "python3 tests/pack_search.py",
-    "python3 tests/symbols.py",
-    "python3 tests/links.py",
-    "python3 tests/markdown.py",
-    "python3 tests/prefix.py",
-    "python3 tests/proximity.py",
-    "python3 tests/context.py",
-    "python3 tests/spans.py",
-    "python3 tests/facets.py",
-    "python3 tests/export.py",
-    "python3 tests/book.py",
-    "python3 tests/language.py",
-    "python3 tests/peer.py",
-    "python3 tests/decisions.py",
-    "python3 tests/offline.py",
-]
+[tasks.build]
+run = ["mkdir -p build", "blood build -o build/lantern"]

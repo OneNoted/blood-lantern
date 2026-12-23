@@ -2,7 +2,7 @@ namespace lantern
 
 fn edit_plan(archive: Archive, arguments: Vec<str>) -> UpdatePlan fails { Problem } {
     let args: Vec<str> = ["update", "station.lnt"]
-    for arg in arguments { args.push(arg) }
+    for arg in arguments { args.push(arg.clone()) }
     update_plan(archive, args)?
 }
 
@@ -20,9 +20,10 @@ test "updates preserve existing labels and append genuinely new sources in argum
 
 test "conflicting, missing or repeated operations never reach input" {
     let archive = example_archive()?
-    for args in [[], ["--dry-run"], ["--drop"], ["--drop", "missing"], ["--drop", "east", "east"],
+    let table17: Vec<Vec<str>> = [[], ["--dry-run"], ["--drop"], ["--drop", "missing"], ["--drop", "east", "east"],
                  ["a", "a"], ["--stdin", "west", "--stdin", "east"], ["--stdin", "west", "west"],
-                 ["--dry-run", "--dry-run", "new"], ["--bogus"], ["--stdin", ""], ["station.lnt"]] {
+                 ["--dry-run", "--dry-run", "new"], ["--bogus"], ["--stdin", ""], ["station.lnt"]]
+    for args in table17 {
         let rejected = try { let _ = edit_plan(archive, args)?; false } catch { Problem { .. } => true }
         assert rejected
     }
@@ -32,7 +33,7 @@ test "staged changes retain unmentioned and exactly matching encoded segments" {
     let old = example_archive()?
     let changes = Staging {}
     stage(mut changes, old, "west", .None)?
-    stage(mut changes, old, "east", .Some { value: old.entries[1].text })?
+    stage(mut changes, old, "east", .Some { value: old.entries[1].text.clone() })?
     assert changes.reused == 2 && !has_changes(old, changes)
     assert archive_bytes(old)? == archive_bytes(changes.next)?
     assert change_summary(old, changes) == "added=0 replaced=0 dropped=0 reused=2 encoded=0"

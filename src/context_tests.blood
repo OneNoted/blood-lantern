@@ -37,9 +37,10 @@ test "context clips on code point boundaries and distinguishes empty from omitte
     assert json.contains("\"origin\":167") && json.contains("\"context\":[{\"line\":1")
     let text = reply(index, SearchOptions { context: 1 }, Prompt { text: "lamp" }).text
     assert text.contains("…\n  > 2 | [lamp]\n    3 | ")
-    for bad in [["search", "--context", "6"], ["search", "--context", "0"],
+    let table6: Vec<Vec<str>> = [["search", "--context", "6"], ["search", "--context", "0"],
                 ["search", "--context"], ["count", "--context", "1"],
-                ["search", "--context", "1", "--context", "2"]] {
+                ["search", "--context", "1", "--context", "2"]]
+    for bad in table6 {
         let rejected = try { let _ = search_options(bad)?; false } catch { Problem { .. } => true }
         assert rejected
     }

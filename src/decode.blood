@@ -8,14 +8,14 @@ struct Addresses {
 }
 
 fn restore_rows(mut input: Reader, source: Segment, mut index: Index) -> Addresses fails { Problem } {
-    let lines = Lines { raw: source.text }
+    let lines = Lines { raw: source.text.clone() }
     let table = Addresses {}
     for row in 0..source.rows {
         let gap = number(mut input)?
         let length = number(mut input)?
         if gap == 0 || gap > source.text.len { fail damaged(input, "invalid line number") }
         let body = ""
-        for i in 0..gap { body = next_line(mut lines, source.path)? }
+        for i in 0..gap { body = next_line(mut lines, source.path)?.clone() }
         if length == 0 || length * 2 > body.len + 1 || table.slots.len() + length > source.tokens {
             fail damaged(input, "impossible line length")
         }
@@ -62,7 +62,7 @@ fn restore_list(mut input: Reader, mut table: Addresses, mut index: Index) fails
             if at <= table.first { fail damaged(input, "dictionary out of order") }
             table.first = at
             normal = width
-            term.key = text[begin..end].to_lowercase()
+            term.key = std.text.lower(text[begin..end])
             if index.ids.lookup(term.key) is .Some(_) { fail damaged(input, "duplicate term") }
         }
         if prior != row { term.frequency += 1 }
@@ -72,13 +72,13 @@ fn restore_list(mut input: Reader, mut table: Addresses, mut index: Index) fails
         term.positions.push(point)
     }
     table.used += count
-    index.ids.put(term.key, index.terms.len())
+    index.ids.put(term.key.clone(), index.terms.len())
     index.terms.push(move term)
 }
 
 fn restore_source(source: Segment) -> Index fails { Problem } {
-    let index = Index { files: [source.path], sources: [source.text], size: source.text.len, tokens: source.tokens }
-    let input = Reader { data: source.data, pos: source.table }
+    let index = Index { files: [source.path.clone()], sources: [source.text.clone()], size: source.text.len, tokens: source.tokens }
+    let input = Reader { data: source.data.clone(), pos: source.table }
     let table = restore_rows(mut input, source, mut index)?
     let terms = number(mut input)?
     if terms > source.tokens { fail damaged(input, "too many terms") }

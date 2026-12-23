@@ -18,13 +18,13 @@ fn sift_down(mut heap: Vec<Hit>, end: u64) {
 fn retain(mut heap: Vec<Hit>, candidate: Hit, limit: u64) {
     if heap.len() == limit {
         if better(candidate, heap[0]) {
-            heap[0] = candidate
+            heap[0] = candidate.clone()
             sift_down(mut heap, limit)
         }
         return
     }
     let i = heap.len()
-    heap.push(candidate)
+    heap.push(candidate.clone())
     while i != 0 {
         let parent = (i - 1) / 2
         if !better(heap[parent], heap[i]) { break }

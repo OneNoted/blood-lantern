@@ -124,12 +124,12 @@ fn search_page(index: Index, query: Query, limit: u64, request: PageRequest) -> 
     count_terms(mut stats, index, matches)
     let ranking = weights(stats, query)
     if !request.enabled { return ranked_rows(index, matches, ranking, limit) }
-    let signature = std.bytes.Bytes.new()
+    let signature = Vec.new<u8>()
     note_sources(mut signature, index)
     let window = page_window(request, query, signature)?
     let result = ranked_window(index, matches, ranking, limit, 0, mut window)
     let n = result.hits.len()
-    let last = if n == 0 { Hit { row: 0 } } else { result.hits[n - 1] }
+    let last = if n == 0 { Hit { row: 0 } } else { result.hits[n - 1].clone() }
     result.page = finish_page(window, result.total, n, last.score, last.row)?
     result
 }

@@ -41,7 +41,7 @@ fn matched_source(source: Option<Segment>, query: Query, need_words: bool) -> Fi
 }
 
 fn matching_line(file: FileMatches, index: u64) -> Line {
-    file.lines[file.matches.rows[index] >> 32]
+    file.lines[file.matches.rows[index] >> 32].clone()
 }
 
 fn unpaired(size: u64) -> Vec<bool> {

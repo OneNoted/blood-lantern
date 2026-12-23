@@ -1,7 +1,7 @@
 namespace lantern
 
 struct SessionInput {
-    buffer: std.bytes.Bytes = std.bytes.Bytes.new()
+    buffer: Vec<u8> = Vec.new<u8>()
     overflow: bool = false
     cr: bool = false
     requests: u64 = 0
@@ -22,7 +22,7 @@ fn session_line(mut input: SessionInput) -> Prompt fails { Problem } {
             std.Malformed { at } => { message.error = "invalid UTF-8 at byte $at" },
         }
     }
-    input.buffer = std.bytes.Bytes.new()
+    input.buffer = Vec.new<u8>()
     input.overflow = false
     message
 }
@@ -38,7 +38,7 @@ fn session_byte(mut input: SessionInput, c: u8) -> Option<Prompt> fails { Proble
 }
 
 fn reply(index: Index, opts: SearchOptions, message: Prompt) -> Prompt {
-    if message.error != "" { return message }
+    if message.error != "" { return message.clone() }
     try {
         let query = parse_query(message.text)?
         let result = ranked_search(index, query, opts)?
@@ -47,7 +47,7 @@ fn reply(index: Index, opts: SearchOptions, message: Prompt) -> Prompt {
 }
 
 fn send_reply(answer: Prompt, opts: SearchOptions) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let output = answer.text
+    let output = answer.text.clone()
     if answer.error != "" {
         if opts.json { output = "{\"error\":${quote(answer.error)}}" }
         else {
@@ -56,7 +56,7 @@ fn send_reply(answer: Prompt, opts: SearchOptions) -> bool needs { std.sys.Stdio
         }
     }
     output.push("\n")
-    std.sys.Stdio.write_out(output.bytes())?
+    std.sys.Stdio.write_out(std.bytes.of_str(output))?
     answer.error == ""
 }
 
@@ -67,7 +67,7 @@ fn session(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pro
     let prompt = !opts.json && std.sys.Stdio.is_tty(0)
     let input = SessionInput {}
     let status: u8 = 0
-    if prompt { std.sys.Stdio.write_out("lantern> ".bytes())? }
+    if prompt { std.sys.Stdio.write_out(std.bytes.of_str("lantern> "))? }
     let bytes: u64 = 0
     while bytes <= 262656 {
         let chunk = std.bytes.Bytes.new()
@@ -79,14 +79,14 @@ fn session(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pro
             }
             return status
         }
-        for c in chunk {
+        for c in chunk.view_of() {
             bytes += 1
             if bytes > 262656 { break }
             if session_byte(mut input, c)? is .Some(message) {
                 if prompt && message.text == ":quit" { return 0u8 }
                 let answer = reply(index, opts, message)
                 if !send_reply(answer, opts)? { status = 2u8 }
-                if prompt { std.sys.Stdio.write_out("lantern> ".bytes())? }
+                if prompt { std.sys.Stdio.write_out(std.bytes.of_str("lantern> "))? }
             }
         }
     }

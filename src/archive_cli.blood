@@ -1,6 +1,6 @@
 namespace lantern
 
-fn archive_input(path: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn archive_input(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let info = std.sys.Fs.stat(path)?
     if !(info.kind is .File) { fail Problem { why: "expected a regular index file: $path" } }
     if info.len > ARCHIVE_LIMIT { fail Problem { why: "archive exceeds 16 MiB: $path" } }
@@ -11,19 +11,18 @@ fn read_archive(path: str) -> Archive needs { std.sys.Fs } fails { Problem, std.
     open_archive(archive_input(path)?)?
 }
 
-fn create_output(path: str, data: std.bytes.Bytes) needs { std.sys.Fs } fails { std.sys.IoError } {
+fn create_output(path: str, data: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
     let handle = std.sys.Fs.open(path, .CreateNew)?
+    defer std.sys.Fs.close_quiet(move handle)
     try {
-        std.sys.Fs.write_all(handle, data.view_of())?
-        std.sys.Fs.sync(handle)?
+        std.sys.Fs.write_all(handle, data)?
+        std.sys.Fs.sync(handle, .Stable)?
     } catch {
         std.sys.IoError { kind, .. } => {
-            std.sys.Fs.close(handle)?
             std.sys.Fs.remove(path)?
-            fail std.sys.IoError { path, kind }
+            fail std.sys.IoError { path: path.clone(), kind }
         },
     }
-    std.sys.Fs.close(handle)?
 }
 
 fn archive_summary(archive: Archive, bytes: u64) -> str {

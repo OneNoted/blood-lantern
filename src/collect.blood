@@ -4,7 +4,7 @@ fn pack_file_limit(text: str) -> u64 fails { Problem } {
     let bad = Problem { why: "expected a pack file limit of 1..512" }
     if text.len == 0 || text.len > 3 { fail bad }
     let n: u64 = 0
-    for byte in text.bytes() {
+    for byte in std.bytes.of_str(text) {
         if byte < 48 || byte > 57 { fail bad }
         n = n * 10 + byte.to_u64() - 48
     }
@@ -18,14 +18,10 @@ fn should_split(archive: Archive, source: Segment, limit: u64) -> bool {
         archive.rows + source.rows > 16384 || archive.tokens + source.tokens > 65536
 }
 
-fn emit_bytes(sink: Option<std.os.Fd>, data: std.bytes.Bytes) needs { std.sys.Fs } fails { std.sys.IoError } {
-    if sink is .Some(handle) { std.sys.Fs.write_all(handle, data.view_of())? }
-}
-
-fn emit_pack(mut catalog: Directory, sink: Option<std.os.Fd>, archive: Archive) needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn emit_pack(mut catalog: Directory, mut output: Vec<u8>, archive: Archive) fails { Problem } {
     let data = archive_bytes(archive)?
     describe_pack(mut catalog, archive, data)?
-    emit_bytes(sink, data)?
+    output.push_bytes(data)
 }
 
 fn collection_summary(d: Directory) -> str {
@@ -44,22 +40,20 @@ struct CollectionJob {
 
 struct PackWriter {
     limit: u64
-    sink: Option<std.os.Fd>
+    output: Vec<u8>
     catalog: Directory = Directory {}
     pending: Archive = Archive {}
 }
 
 fn append_pack_file(mut writer: PackWriter, incoming: Segment) needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     if should_split(writer.pending, incoming, writer.limit) {
-        emit_pack(mut writer.catalog, writer.sink, writer.pending)?
+        emit_pack(mut writer.catalog, mut writer.output, writer.pending)?
         writer.pending = Archive {}
     }
     include_source(mut writer.pending, incoming)?
 }
 
-fn stream_collection(job: CollectionJob, sink: Option<std.os.Fd>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
-    let writer = PackWriter { limit: job.limit, sink }
-    emit_bytes(sink, COLLECTION_MAGIC.bytes())?
+fn stream_collection(job: CollectionJob, mut writer: PackWriter) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let changes = ""
     if job.selection is .Some(filter) {
         copy_selection(job.input, filter, mut writer)?
@@ -71,34 +65,18 @@ fn stream_collection(job: CollectionJob, sink: Option<std.os.Fd>) -> str needs {
             append_pack_file(mut writer, incoming)?
         }
     }
-    if writer.pending.paths.len() != 0 { emit_pack(mut writer.catalog, sink, writer.pending)? }
+    if writer.pending.paths.len() != 0 { emit_pack(mut writer.catalog, mut writer.output, writer.pending)? }
     let footer = directory_bytes(writer.catalog)
-    emit_bytes(sink, footer)?
+    writer.output.push_bytes(footer)
     "${collection_summary(writer.catalog)} stored=${writer.catalog.end + footer.len()}$changes"
 }
 
 fn write_collection(job: CollectionJob) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
-    let path = job.output
-    if std.sys.Fs.exists(path)? { fail Problem { why: "output already exists: $path" } }
-    if job.dry { return "dry-run ${stream_collection(job, .None)?}" }
-    let handle = std.sys.Fs.open(path, .CreateNew)?
-    let summary = try {
-        let built = stream_collection(job, .Some { value: handle })?
-        std.sys.Fs.sync(handle)?
-        built
-    } catch {
-        Problem { why } => {
-            std.sys.Fs.close(handle)?
-            std.sys.Fs.remove(path)?
-            fail Problem { why }
-        },
-        std.sys.IoError { path: input, kind } => {
-            std.sys.Fs.close(handle)?
-            std.sys.Fs.remove(path)?
-            fail std.sys.IoError { path: input, kind }
-        },
-    }
-    std.sys.Fs.close(handle)?
+    if std.sys.Fs.exists(job.output)? { fail Problem { why: "output already exists: ${job.output}" } }
+    let writer = PackWriter { limit: job.limit, output: std.bytes.of_str(COLLECTION_MAGIC) }
+    let summary = stream_collection(job, mut writer)?
+    if job.dry { return "dry-run $summary" }
+    create_output(job.output, writer.output)?
     "collected $summary"
 }
 
@@ -112,7 +90,7 @@ fn collect_tree(opts: TreeOptions) -> str needs { std.sys.Fs } fails { Problem, 
     walk(mut state, opts, "", 0)?
     state.names.sort()
     let job = CollectionJob {
-        input: opts.root, output: opts.path, limit: opts.pack_files, dry: opts.dry, names: state.names, reuse: opts.reuse,
+        input: opts.root.clone(), output: opts.path.clone(), limit: opts.pack_files, dry: opts.dry, names: state.names, reuse: opts.reuse.clone(),
     }
     write_collection(job)?
 }

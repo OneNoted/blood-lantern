@@ -9,7 +9,7 @@ test "inspect stored source lengths without confusing control bytes with new row
     assert source_list(Archive {}, req)? == "[]"
     assert safe_terminal("one\tÅngström\r\n三")
     assert !safe_terminal("bad\x1b[0m")
-    assert !safe_terminal("bad\xc2\x9b")
+    assert !safe_terminal("bad\u{9b}")
 }
 
 test "source selectors require one exact stored label or a project filter" {
@@ -17,10 +17,11 @@ test "source selectors require one exact stored label or a project filter" {
     assert list.collection && list.path == "shelf" && list.project == "Rail east" && list.json
     let single = source_request(["show", "book", "Rail/entry.md"])?
     assert !single.collection && single.label == "Rail/entry.md"
-    for args in [["sources"], ["sources", "--collection"], ["show", "only"], ["show", "a", ""],
+    let table14: Vec<Vec<str>> = [["sources"], ["sources", "--collection"], ["show", "only"], ["show", "a", ""],
         ["show", "--collection", "a", "label", "extra"], ["sources", "book", "--project", "A/B"],
         ["sources", "book", "--project"], ["sources", "book", "--project", ""],
-        ["sources", "book", "--json", "--json"], ["sources", "book", "--project", "x", "--project", "y"]] {
+        ["sources", "book", "--json", "--json"], ["sources", "book", "--project", "x", "--project", "y"]]
+    for args in table14 {
         let why = try { let _ = source_request(args)?; "" } catch { Problem { why } => why }
         assert why != ""
     }
@@ -32,7 +33,7 @@ test "source lists cross pack boundaries with a single JSON frame" {
     let third = one_pack("a-old/d.txt", "skip")?
     let req = source_request(["sources", "--collection", "shelf", "--json", "--project", "a"])?
     let items = ""
-    for archive in [first, second, third] { append_catalog(mut items, archive, req)? }
+    for archive in [first.clone(), second.clone(), third.clone()] { append_catalog(mut items, archive, req)? }
     let listing = list_frame(items, true)
     assert listing.starts_with("[{\"path\":\"a/b.md\"")
     assert listing.contains("},{\"path\":\"a/c.txt\"")

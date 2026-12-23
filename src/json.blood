@@ -1,9 +1,9 @@
 namespace lantern
 
 pub fn quote(text: str) -> str {
-    let output = std.bytes.Bytes.new()
-    let hex = "0123456789abcdef".bytes()
-    let input = text.bytes()
+    let output = Vec.new<u8>()
+    let hex = std.bytes.of_str("0123456789abcdef")
+    let input = std.bytes.of_str(text)
     output.push(34u8)
     let i: u64 = 0
     while i < text.len {

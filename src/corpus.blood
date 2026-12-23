@@ -36,10 +36,10 @@ fn merge_top(prior: Vec<RankedLine>, later: Vec<RankedLine>, limit: u64) -> Vec<
     let j: u64 = 0
     while merged.len() < limit && (i < prior.len() || j < later.len()) {
         if i < prior.len() && (j == later.len() || prior[i].score >= later[j].score) {
-            merged.push(prior[i])
+            merged.push(prior[i].clone())
             i += 1
         } else {
-            merged.push(later[j])
+            merged.push(later[j].clone())
             j += 1
         }
     }

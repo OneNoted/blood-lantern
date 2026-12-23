@@ -37,8 +37,8 @@ const HELP: str = """
     """
 
 fn visible(text: str) -> str {
-    let output = std.bytes.Bytes.new()
-    let bytes = text.bytes()
+    let output = Vec.new<u8>()
+    let bytes = std.bytes.of_str(text)
     let i: u64 = 0
     while i < text.len {
         let c = bytes[i]
@@ -56,7 +56,8 @@ fn read_source(path: str) -> str needs { std.sys.Fs } fails { Problem, std.sys.I
     let info = std.sys.Fs.stat(path)?
     if !(info.kind is .File) { fail Problem { why: "expected a regular file: $path" } }
     if info.len > FILE_LIMIT { fail Problem { why: "file exceeds $FILE_LIMIT bytes: $path" } }
-    try { std.sys.Fs.read_text(path)? } catch {
+    let bytes = std.sys.Fs.read(path)?
+    try { std.bytes.to_str(bytes)? } catch {
         std.Malformed { at } => fail Problem { why: "invalid UTF-8 at byte $at in $path" },
     }
 }
@@ -83,59 +84,59 @@ fn occurrence(index: Index, point: u64) -> str {
 
 fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") {
-        std.sys.Stdio.println(HELP)
+        std.sys.Stdio.write_out("${HELP}\n")?
         return 0u8
     }
     if args[0] == "changes" {
-        std.sys.Stdio.println(snapshot_changes(change_options(args)?)?)
+        std.sys.Stdio.write_out("${snapshot_changes(change_options(args)?)?}\n")?
         return 0u8
     }
     if args[0] == "subset" {
-        std.sys.Stdio.println(write_collection(subset_options(args)?)?)
+        std.sys.Stdio.write_out("${write_collection(subset_options(args)?)?}\n")?
         return 0u8
     }
     if args[0] == "collect" && args.len() >= 3 {
-        std.sys.Stdio.println(collect_tree(tree_options(args)?)?)
+        std.sys.Stdio.write_out("${collect_tree(tree_options(args)?)?}\n")?
         return 0u8
     }
     if args[0] == "packs" && (args.len() == 2 || (args.len() == 3 && args[2] == "--json")) {
-        std.sys.Stdio.println(inspect_collection(args[1], false, args.len() == 3)?)
+        std.sys.Stdio.write_out("${inspect_collection(args[1], false, args.len() == 3)?}\n")?
         return 0u8
     }
     if args[0] == "verify" && args.len() == 3 && args[1] == "--collection" {
-        std.sys.Stdio.println(inspect_collection(args[2], true, false)?)
+        std.sys.Stdio.write_out("${inspect_collection(args[2], true, false)?}\n")?
         return 0u8
     }
     if (args[0] == "scan" || args[0] == "sync") && args.len() >= 3 {
-        std.sys.Stdio.println(scan_tree(args)?)
+        std.sys.Stdio.write_out("${scan_tree(args)?}\n")?
         return 0u8
     }
     if args[0] == "export" {
-        std.sys.Stdio.println(export_html(args)?)
+        std.sys.Stdio.write_out("${export_html(args)?}\n")?
         return 0u8
     }
     if args[0] == "build" && args.len() >= 3 {
-        std.sys.Stdio.println(build_archive(args[1], args[2..args.len()])?)
+        std.sys.Stdio.write_out("${build_archive(args[1], args.slice(2, args.len()))?}\n")?
         return 0u8
     }
     if args[0] == "update" && args.len() >= 3 {
-        std.sys.Stdio.println(update_archive(args)?)
+        std.sys.Stdio.write_out("${update_archive(args)?}\n")?
         return 0u8
     }
     if args[0] == "sources" || args[0] == "show" { return inspect_sources(args)? }
     if args[0] == "verify" && args.len() == 2 {
         let index = materialize(read_archive(args[1])?, true)?
-        std.sys.Stdio.println("verified ${summary(index)}")
+        std.sys.Stdio.write_out("${"verified ${summary(index)}"}\n")?
         return 0u8
     }
     if args[0] == "outline" {
         let opts = search_options(args)?
         let index = load_input(opts, args, opts.next)?
-        std.sys.Stdio.println(outline(index, opts.json))
+        std.sys.Stdio.write_out("${outline(index, opts.json)}\n")?
         return 0u8
     }
     if args[0] == "why" || args[0] == "links" {
-        std.sys.Stdio.println(inspect_location(args)?)
+        std.sys.Stdio.write_out("${inspect_location(args)?}\n")?
         return 0u8
     }
     if args[0] == "facets" { return facet_files(args)? }
@@ -144,12 +145,12 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
     if args[0] == "session" { return session(args)? }
     if args[0] == "terms" && args.len() == 2 {
         for word in tokenize(args[1]) {
-            std.sys.Stdio.println("${word.start}..${word.stop}\t${visible(word.key)}")
+            std.sys.Stdio.write_out("${"${word.start}..${word.stop}\t${visible(word.key)}"}\n")?
         }
         return 0u8
     }
     if args[0] == "plan" && args.len() == 2 {
-        std.sys.Stdio.println(visible(plan(parse_query(args[1])?)))
+        std.sys.Stdio.write_out("${visible(plan(parse_query(args[1])?))}\n")?
         return 0u8
     }
     if args[0] == "count" {
@@ -159,12 +160,12 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
         if opts.collection != "" { return query_collection(args, opts, query)? }
         let index = load_input(opts, args, opts.next + 1)?
         let count = evaluate(index, query)?.rows.len()
-        std.sys.Stdio.println("$count")
+        std.sys.Stdio.write_out("${"$count"}\n")?
         return 0u8
     }
     if args[0] == "stats" {
         let opts = search_options(args)?
-        std.sys.Stdio.println(summary(load_input(opts, args, opts.next)?))
+        std.sys.Stdio.write_out("${summary(load_input(opts, args, opts.next)?)}\n")?
         return 0u8
     }
     if args[0] == "concord" {
@@ -177,7 +178,7 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
                 std.sys.Stdio.eprintln("showing first 200 of ${hits.len()} occurrences")
                 break
             }
-            std.sys.Stdio.println(occurrence(index, hits[i]))
+            std.sys.Stdio.write_out("${occurrence(index, hits[i])}\n")?
         }
         return if hits.len() == 0 { 1u8 } else { 0u8 }
     }
@@ -185,7 +186,7 @@ fn dispatch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Pr
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.SystemStdio, std.sys.SystemEnv, std.sys.SystemFs } {
+    provide { std.sys.Host } {
         try { dispatch(std.os.args())? } catch {
             Problem { why } => { std.sys.Stdio.eprintln("lantern: ${visible(why)}"); 2u8 },
             std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("lantern: ${visible(path)}: $kind"); 2u8 },

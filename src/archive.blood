@@ -16,14 +16,14 @@ fn include_source(mut archive: Archive, source: Segment) fails { Problem } {
     let tokens = archive.tokens + source.tokens
     let rows = archive.rows + source.rows
     check_budget(archive.paths, source.path, source.text.len, size, rows, tokens)?
-    archive.paths.push(source.path)
-    archive.entries.push(source)
+    archive.paths.push(source.path.clone())
+    archive.entries.push(source.clone())
     archive.size = size
     archive.tokens = tokens
     archive.rows = rows
 }
 
-fn checksum(data: std.bytes.Bytes) -> u64 {
+fn checksum(data: [u8]) -> u64 {
     let a: u64 = 1
     let b: u64 = 0
     for byte in data {
@@ -40,8 +40,8 @@ fn get_check(mut input: Reader) -> u64 fails { Problem } {
     result
 }
 
-fn archive_bytes(archive: Archive) -> std.bytes.Bytes fails { Problem } {
-    let output = ARCHIVE_MAGIC.bytes()
+fn archive_bytes(archive: Archive) -> Vec<u8> fails { Problem } {
+    let output = std.bytes.of_str(ARCHIVE_MAGIC)
     put_number(mut output, archive.entries.len())
     let size: u64 = 0
     for source in archive.entries {
@@ -56,10 +56,10 @@ fn archive_bytes(archive: Archive) -> std.bytes.Bytes fails { Problem } {
     output
 }
 
-fn open_archive(data: std.bytes.Bytes) -> Archive fails { Problem } {
+fn open_archive(data: Vec<u8>) -> Archive fails { Problem } {
     if data.len() > ARCHIVE_LIMIT { fail Problem { why: "archive exceeds 16 MiB" } }
-    let input = Reader { data }
-    if take(mut input, ARCHIVE_MAGIC.len)? != ARCHIVE_MAGIC.bytes() {
+    let input = Reader { data: data.clone() }
+    if take(mut input, ARCHIVE_MAGIC.len)? != std.bytes.of_str(ARCHIVE_MAGIC) {
         fail damaged(input, "unrecognized index or version")
     }
     let count = number(mut input)?

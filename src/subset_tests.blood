@@ -9,16 +9,14 @@ test "subset selectors choose exact projects and optional extension intersection
     for path in ["rail/t.txt", "Rail-other/a.md", "old/Rail/t.md", "Rail/test.py", "top"] {
         assert !selected_source(selection, path)
     }
-    let project = subset_options(["subset", "in", "out", "--project", "A"])?.selection ??
-        fail Problem { why: "missing selector" }
+    let project = subset_options(["subset", "in", "out", "--project", "A"])?.selection ?? fail Problem { why: "missing selector" }
     assert selected_source(project, "A/custom.kind")
-    let texts = subset_options(["subset", "in", "out", "--ext", "txt"])?.selection ??
-        fail Problem { why: "missing selector" }
+    let texts = subset_options(["subset", "in", "out", "--ext", "txt"])?.selection ?? fail Problem { why: "missing selector" }
     assert selected_source(texts, "path/log.txt") && !selected_source(texts, "path/log.md")
 }
 
 test "subset plans refuse implicit full copies and ambiguous switches" {
-    for args in [
+    let table16: Vec<Vec<str>> = [
         ["subset", "a", "b"], ["subset", "a", "b", "--pack-files", "10"],
         ["subset", "a", "b", "--project"], ["subset", "a", "b", "--project", "a/b"],
         ["subset", "a", "b", "--project", "a", "--project", "a"],
@@ -26,7 +24,8 @@ test "subset plans refuse implicit full copies and ambiguous switches" {
         ["subset", "a", "b", "--ext", "md", "--dry-run", "--dry-run"],
         ["subset", "a", "b", "--ext", "md", "--pack-files", "0"],
         ["subset", "a", "b", "--unknown", "a"],
-    ] {
+    ]
+    for args in table16 {
         let why = try { let _ = subset_options(args)?; "" } catch { Problem { why } => why }
         assert why != ""
     }
