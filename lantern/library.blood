@@ -5,8 +5,7 @@ pub enum Library {
     Stored { snapshot: Snapshot }
 }
 
-pub fn Library.open(move bytes: Vec<u8>) -> Library fails { Error } {
-    let snapshot = Snapshot.open(move bytes)?
+pub fn Library.open(move snapshot: Snapshot) -> Library fails { Error } {
     if snapshot.packs.len() == 1 { .Loaded([snapshot.index(0)?]) } else { .Stored(snapshot) }
 }
 

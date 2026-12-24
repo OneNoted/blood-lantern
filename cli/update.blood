@@ -8,10 +8,10 @@ fn update(path: str, move edits: lantern.Edits, dry_run: bool) -> lantern.Refres
     std.sys.Fs.lock(file, .ExclusiveNonBlocking) catch { _ => fail .Busy(path.clone()) }
     let stat = std.sys.Fs.stat_fd(file)?
     if std.sys.Fs.stat(target)?.file_id() != stat.file_id() { fail .Replaced(path.clone()) }
-    let old = read_file(target, lantern.SNAPSHOT_BYTES)?
-    let next = lantern.refresh(lantern.Snapshot.open(old.clone())?.entries()?, edits)?
+    let old = open_snapshot(target)?
+    let next = lantern.refresh(old.entries()?, edits)?
     let bytes = lantern.Snapshot.encode(next.entries, lantern.PACK_TARGET)?
-    if !dry_run && bytes != old { replace(target, bytes, stat.mode.to_u32() & 0o777)? }
+    if !dry_run && !old.as_bytes().eq(bytes) { replace(target, bytes, stat.mode.to_u32() & 0o777)? }
     next
 }
 

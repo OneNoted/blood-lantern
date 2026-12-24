@@ -4,6 +4,7 @@ pub enum Error {
     Query { at: u64, reason: str }
     Source { path: str, reason: str }
     NotText { path: str }
+    NotSnapshot
     Snapshot { at: u64, reason: str }
     Unordered { path: str }
     Repeated { path: str }
@@ -17,6 +18,7 @@ pub fn Error.message(e: Error) -> str {
         .Query { at, reason } => "query byte ${at + 1}: $reason",
         .Source { path, reason } => "$path: $reason",
         .NotText(path) => "$path is not UTF-8 text",
+        .NotSnapshot => "this is not a Lantern snapshot",
         .Snapshot { at, reason } => "the snapshot is damaged at byte $at: $reason",
         .Unordered(path) => "the snapshot is damaged: $path is out of order",
         .Repeated(path) => "$path is there twice",

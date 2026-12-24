@@ -166,7 +166,7 @@ test "a search agrees with reading every line and computing BM25 in floating poi
 
 priv fn search_saved(case: Case, files: u64) -> str fails { Error } {
     let entries = [Entry.encode(source.clone())? for source in sources_of(case)]
-    search_in(Library.open(Snapshot.encode(entries, Totals { files, ..PACK_TARGET })?)?, case.query)?
+    search_in(Library.open(Snapshot.open(Snapshot.encode(entries, Totals { files, ..PACK_TARGET })?)?)?, case.query)?
 }
 
 test "a snapshot answers as the files do, however it is packed" {

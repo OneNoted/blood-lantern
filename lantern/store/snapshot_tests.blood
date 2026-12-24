@@ -40,9 +40,9 @@ test "a snapshot returns every byte and finds the same lines" {
 test "the size of the packs does not change a result" {
     let files = [("a.txt", "a a\nx\nc c"), ("b.txt", "b a c\nc b\nb b\nb c"), ("c.md", "# 1.0.0\na b"), ("d.blood", "fn a() { b() }")]
     let entries = entries_of(files)?
-    let whole = Library.open(Snapshot.encode(entries, PACK_TARGET)?)?
+    let whole = Library.open(open(Snapshot.encode(entries, PACK_TARGET)?)?)?
     for files_per_pack in 1..4 {
-        let split = Library.open(Snapshot.encode(entries, Totals { files: files_per_pack, ..PACK_TARGET })?)?
+        let split = Library.open(open(Snapshot.encode(entries, Totals { files: files_per_pack, ..PACK_TARGET })?)?)?
         assert split is .Stored { .. } && split.len() == (4 + files_per_pack - 1) / files_per_pack
         for query in ["a OR b", "NOT missing", "c AND path:b", "missing", "a NEAR/2 c", "ref:b OR version:1.0.0", "b*"] {
             let page = Page { skip: 1, limit: 4, context: 1 }

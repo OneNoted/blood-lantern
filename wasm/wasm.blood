@@ -42,7 +42,7 @@ pub struct Session {
 
 pub fn Session.open(snapshot: [u8]) -> Session {
     let session = Session { library: .Loaded([]), found: .None, reply: "" }
-    try { session.library = lantern.Library.open(snapshot.to_vec())?.load()? } catch { error => { session.reply = refuse(error) } }
+    try { session.library = lantern.Library.open(lantern.Snapshot.open(snapshot.to_vec())?)?.load()? } catch { error => { session.reply = refuse(error) } }
     session
 }
 

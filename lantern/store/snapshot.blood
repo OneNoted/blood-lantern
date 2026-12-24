@@ -19,6 +19,8 @@ pub fn Snapshot.open(move bytes: Vec<u8>) -> Snapshot fails { Error } {
     Snapshot { bytes, packs, totals }
 }
 
+pub fn Snapshot.as_bytes(snapshot: Snapshot) -> [u8] { snapshot.bytes.view_of() }
+
 pub fn Snapshot.pack(snapshot: Snapshot, number: u64) -> Vec<Entry> fails { Error } {
     let place = snapshot.packs[number]
     let (entries, seal) = decode_pack(snapshot.bytes.view_of()[place.offset..place.offset + place.length], place.offset)?
@@ -120,7 +122,7 @@ priv fn read_single_pack(bytes: [u8]) -> PackPlace fails { Error } {
 }
 
 priv fn decode_pack(bytes: [u8], base: u64) -> (Vec<Entry>, u32) fails { Error } {
-    if !bytes.starts_with(PACK_MAGIC) { fail damaged(base, "this is not a Lantern snapshot") }
+    if !bytes.starts_with(PACK_MAGIC) { fail .NotSnapshot }
     if bytes.len() > PACK_BYTES { fail damaged(base, "this pack is larger than $PACK_BYTES bytes") }
     try { read_blocks(bytes, base)? } catch {
         std.Malformed { at } => fail damaged(base + at, "unexpected bytes"),

@@ -150,6 +150,7 @@ impl Readable for Vec<lantern.OutlineEntry> {
 
 impl Readable for lantern.Links {
     fn show(links: Self, _paint: Paint) -> str {
+        if links.names.is_empty() { return "no names of Blood code on this line\n" }
         let rows: Vec<Vec<str>> = [["name", "column", "defined", "used"]]
         for link in links.names { rows.push([printable(link.name), "${link.start + 1}", show_sites(link.definitions), show_sites(link.references)]) }
         let out = show_table(rows)
@@ -209,6 +210,7 @@ fn show_totals(totals: lantern.Totals) -> str {
 priv fn count_of(count: u64, noun: str) -> str { if count == 1 { "1 $noun" } else { "$count ${noun}s" } }
 
 priv fn show_table(rows: Vec<Vec<str>>) -> str {
+    if rows.len() == 1 { return "" }
     let widths = std.text.column_widths(rows)
     let out = ""
     for row in rows {
