@@ -78,7 +78,7 @@ priv fn Pair.file_change(pair: Pair, kind: Change) -> FileChange {
     change
 }
 
-pub fn first_difference(a: str, b: str) -> TextPlace {
+fn first_difference(a: str, b: str) -> TextPlace {
     let place = TextPlace { offset: 0, line: 1, column: 1 }
     while place.offset < std.num.min(a.len(), b.len()) && a.byte(place.offset) == b.byte(place.offset) {
         place.column = if a.byte(place.offset) == '\n' { 1 } else { place.column + 1 }

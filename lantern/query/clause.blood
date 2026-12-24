@@ -27,9 +27,9 @@ pub enum Clause {
     Version { label: str }
 }
 
-pub fn Clause.scores(clause: Clause) -> bool { clause is .Text { .. } | .Near { .. } | .Symbol { .. } }
+fn Clause.scores(clause: Clause) -> bool { clause is .Text { .. } | .Near { .. } | .Symbol { .. } }
 
-pub fn Clause.boost(clause: Clause) -> u64 {
+fn Clause.boost(clause: Clause) -> u64 {
     match clause {
         .Symbol { role: .Definition, .. } => 8,
         .Near { .. } => 5,
@@ -68,7 +68,7 @@ pub fn Term.show(term: Term) -> str {
     }
 }
 
-pub fn Term.width(term: Term) -> u64 {
+fn Term.width(term: Term) -> u64 {
     match term {
         .Phrase(words) => words.len(),
         .Prefix(_) => 1,
@@ -107,7 +107,7 @@ priv fn read_clause(field: Field, value: str, at: u64) -> Clause fails { Error }
     }
 }
 
-pub fn read_project(name: str) -> Option<str> {
+fn read_project(name: str) -> Option<str> {
     if name.is_empty() || name.contains("/") && name != "/" { .None } else { .Some(name.clone()) }
 }
 

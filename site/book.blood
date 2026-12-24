@@ -1,6 +1,6 @@
 namespace lantern.site
 
-struct Book { library: lantern.Library, town: Town, start: lantern.Results, texts: u64 }
+struct Book { library: lantern.Library, town: Town, start: lantern.Results }
 
 @derive(std.Json)
 struct Town { query: str, houses: Vec<House>, lit: Vec<Light> }
@@ -34,9 +34,7 @@ fn Book.open(move sources: Vec<lantern.Source>, projects: str) -> Book fails { l
         lit.push(Light { file, lines: group.lines })
     }
     let start = library.results(found, found.hits, lantern.Page { skip: 0, limit: FIRST_HITS, context: 0 })?
-    let texts: u64 = 0
-    for file in files { texts += file.bytes }
-    Book { library, town: Town { query: START, houses, lit }, start, texts }
+    Book { library, town: Town { query: START, houses, lit }, start }
 }
 
 priv fn about(projects: str, name: str) -> str {
@@ -53,10 +51,8 @@ fn Book.fill(book: Book, name: str) -> str fails { lantern.Error, Unknown } {
         "source" => book.show_source()?,
         "place" => show_place(book.start.hits[0].path, book.start.hits[0].line),
         "found" => "${group_digits(book.start.total)} lines in ${group_digits(book.town.lit.len())} files",
-        "files" => group_digits(totals.files),
         "lines" => group_digits(totals.lines),
         "words" => group_digits(totals.words),
-        "megabytes" => "${(book.texts + 500_000) / 1_000_000}",
         "projects" => "${book.town.houses.len()}",
         _ => {
             let query = name.strip_prefix("count ") ?? fail Unknown { name: name.clone() }

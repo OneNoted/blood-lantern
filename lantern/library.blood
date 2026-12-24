@@ -38,7 +38,7 @@ pub fn Library.len(library: Library) -> u64 {
     }
 }
 
-pub fn Library.with_pack<R>(library: Library, number: u64, visit: (Index) -> R fails E) -> R fails { Error, E } {
+fn Library.with_pack<R>(library: Library, number: u64, visit: (Index) -> R fails E) -> R fails { Error, E } {
     match library {
         .Loaded(packs) => visit(packs[number])?,
         .Stored(snapshot) => {
@@ -92,7 +92,7 @@ priv fn Index.read_rows(index: Index, path: str, from: u64, count: u64, mut rows
     }
 }
 
-pub fn Library.find_pack(library: Library, path: str) -> u64 fails { Error } {
+fn Library.find_pack(library: Library, path: str) -> u64 fails { Error } {
     for number in 0..library.len() {
         let file = library.with_pack(number) { index => index.find_source(path) }?
         if file is .Some(_) { return number }

@@ -61,13 +61,13 @@ pub fn Index.find_source(index: Index, path: str) -> Option<u64> {
     index.sources.find_index { source => source.path == path }
 }
 
-pub fn Index.path(index: Index, line: Line) -> view str { index.sources[line.file].path }
+fn Index.path(index: Index, line: Line) -> view str { index.sources[line.file].path }
 
-pub fn Index.text(index: Index, line: Line) -> view str {
+fn Index.text(index: Index, line: Line) -> view str {
     index.sources[line.file].text[line.origin..line.origin + line.size]
 }
 
-pub fn Index.find_line(index: Index, path: str, number: u64) -> LineAt fails { Error } {
+fn Index.find_line(index: Index, path: str, number: u64) -> LineAt fails { Error } {
     let file = index.find_source(path) ?? fail .Missing(path.clone())
     let row = index.lines.view_of().partition_point { line => line.file < file || line.file == file && line.number < number }
     if row < index.lines.len() && index.lines[row].file == file && index.lines[row].number == number {
@@ -90,7 +90,7 @@ fn Index.line_at(index: Index, at: LineAt) -> Line {
 }
 
 @derive(Copy)
-pub enum LineAt { Indexed { row: u64 }, Wordless { line: Line } }
+enum LineAt { Indexed { row: u64 }, Wordless { line: Line } }
 
 @derive(Copy)
 struct FileLine { at: TextLine, row: Option<u64> }

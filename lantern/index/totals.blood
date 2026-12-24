@@ -9,23 +9,23 @@ priv const LINE_BYTES: u64 = 65_535
 priv const PATH_BYTES: u64 = 4_096
 pub const PACK_LIMIT: Totals = Totals { files: 512, bytes: 8_388_608, lines: 65_536, words: 262_144 }
 pub const PACK_TARGET: Totals = Totals { files: 128, bytes: 1_048_576, lines: 16_384, words: 65_536 }
-pub const LIBRARY_LIMIT: Totals = Totals { files: 8_192, bytes: 134_217_728, lines: 2_097_152, words: 8_388_608 }
+const LIBRARY_LIMIT: Totals = Totals { files: 8_192, bytes: 134_217_728, lines: 2_097_152, words: 8_388_608 }
 
 pub fn Totals.plus(a: Totals, b: Totals) -> Totals {
     Totals { files: a.files + b.files, bytes: a.bytes + b.bytes, lines: a.lines + b.lines, words: a.words + b.words }
 }
 
-pub fn Totals.fits(t: Totals, limit: Totals) -> bool {
+fn Totals.fits(t: Totals, limit: Totals) -> bool {
     t.files <= limit.files && t.bytes <= limit.bytes && t.lines <= limit.lines && t.words <= limit.words
 }
 
-pub fn Totals.check(t: Totals, holder: str, limit: Totals) fails { Error } {
+fn Totals.check(t: Totals, holder: str, limit: Totals) fails { Error } {
     if !t.fits(limit) {
         fail .TooLarge("$holder holds at most ${limit.files} files, ${show_size(limit.bytes)} of text, ${limit.lines} lines with words and ${limit.words} words")
     }
 }
 
-pub fn show_size(bytes: u64) -> str { if bytes % MIB == 0 { "${bytes / MIB} MiB" } else { "$bytes bytes" } }
+fn show_size(bytes: u64) -> str { if bytes % MIB == 0 { "${bytes / MIB} MiB" } else { "$bytes bytes" } }
 
 pub fn measure_source(path: str, text: str) -> Totals fails { Error } {
     if path.is_empty() || path.len() > PATH_BYTES || path.contains("\0") { fail .Source { path: path.clone(), reason: "this name cannot be stored" } }

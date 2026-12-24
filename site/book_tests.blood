@@ -7,7 +7,7 @@ test "the page shows the first matches with their places" {
         lantern.Source { path: "strata/c.blood", text: "    lamp()\n" },
     ]
     let book = Book.open(move sources, "atoll disk images\nstrata a log\n")?
-    assert book.fill("projects")? == "2" && book.fill("files")? == "3" && book.fill("found")? == "2 lines in 2 files"
+    assert book.fill("projects")? == "2" && book.fill("lines")? == "4" && book.fill("found")? == "2 lines in 2 files"
     assert book.fill("count door")? == "1" && book.fill("query")? == "lamp OR light*"
     let hits = book.fill("hits")?
     assert hits.contains("&lt;<mark>lamp</mark>&gt; &amp; <mark>light</mark>") && hits.contains("<code><mark>lamp</mark>()</code>")

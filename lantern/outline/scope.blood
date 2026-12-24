@@ -22,21 +22,21 @@ pub enum Detail {
     Section { level: u64, version: Option<str> }
 }
 
-pub fn Scope.version(scope: Scope) -> Option<str> {
+fn Scope.version(scope: Scope) -> Option<str> {
     if scope.detail is .Section { version, .. } { version.clone() } else { .None }
 }
 
-pub fn Index.scope_of(index: Index, line: Line) -> Option<view Scope> {
+fn Index.scope_of(index: Index, line: Line) -> Option<view Scope> {
     if line.scope is .Some(id) { .Some(index.scopes[id]) } else { .None }
 }
 
-pub fn Index.kind_of(index: Index, line: Line) -> Option<Kind> {
+fn Index.kind_of(index: Index, line: Line) -> Option<Kind> {
     if line.fenced { return .Some(.Code) }
     let .Some(scope) = index.scope_of(line) else { return .None }
     .Some(if scope.detail is .Section { .. } && scope.first != line.number { .Prose } else { scope.kind })
 }
 
-pub fn Index.is_public(index: Index, line: Line) -> Option<bool> {
+fn Index.is_public(index: Index, line: Line) -> Option<bool> {
     let .Some(scope) = index.scope_of(line) else { return .None }
     match scope.detail {
         .Declaration(public) if !(scope.kind is .Namespace) => .Some(public),
@@ -44,7 +44,7 @@ pub fn Index.is_public(index: Index, line: Line) -> Option<bool> {
     }
 }
 
-pub fn Index.any_scope(index: Index, line: Line, accept: (Scope) -> bool) -> bool {
+fn Index.any_scope(index: Index, line: Line, accept: (Scope) -> bool) -> bool {
     let next = line.scope
     while next is .Some(id) {
         if accept(index.scopes[id]) { return true }

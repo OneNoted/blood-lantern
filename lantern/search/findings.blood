@@ -20,7 +20,7 @@ pub fn Library.find(library: Library, move query: Query) -> Findings fails { Err
     found
 }
 
-pub fn Findings.proofs_of(found: Findings, hit: Hit) -> [Proof] { found.proofs.view_of()[hit.proofs.start..hit.proofs.end] }
+fn Findings.proofs_of(found: Findings, hit: Hit) -> [Proof] { found.proofs.view_of()[hit.proofs.start..hit.proofs.end] }
 
 priv fn Findings.survey(mut found: Findings, pack: u64, index: Index) {
     let matches = index.match_query(found.query)

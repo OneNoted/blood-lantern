@@ -1,23 +1,23 @@
 namespace lantern
 
 @derive(Copy)
-pub struct LineHits { pub row: u64, pub count: u64, pub first: Span }
+struct LineHits { row: u64, count: u64, first: Span }
 
-pub struct Matches {
-    pub hits: Vec<Vec<LineHits>>
-    pub accepted: Vec<std.BitSet>
-    pub evidence: Vec<std.BitSet>
+struct Matches {
+    hits: Vec<Vec<LineHits>>
+    accepted: Vec<std.BitSet>
+    evidence: Vec<std.BitSet>
 }
 
-pub fn Matches.rows(m: Matches) -> view std.BitSet { m.accepted[m.accepted.len() - 1] }
+fn Matches.rows(m: Matches) -> view std.BitSet { m.accepted[m.accepted.len() - 1] }
 
-pub fn Matches.hits_on(m: Matches, clause: u64, row: u64) -> Option<LineHits> {
+fn Matches.hits_on(m: Matches, clause: u64, row: u64) -> Option<LineHits> {
     let hits = m.hits[clause].view_of()
     let at = hits.partition_point { hit => hit.row < row }
     if at < hits.len() && hits[at].row == row { .Some(hits[at]) } else { .None }
 }
 
-pub fn Index.match_query(index: Index, query: Query) -> Matches {
+fn Index.match_query(index: Index, query: Query) -> Matches {
     let hits = [group_by_line(index.occurrences(placed.clause, .Every)) for placed in query.clauses]
     let every = all_rows(index.lines.len())
     let accepted: Vec<std.BitSet> = []

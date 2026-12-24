@@ -16,10 +16,10 @@ pub fn Posting.word(p: Posting) -> u64 { (p.bits >> 32) & 0xffff }
 
 pub fn Posting.span(p: Posting) -> Span { Span { start: (p.bits >> 16) & 0xffff, end: p.bits & 0xffff } }
 
-pub fn in_row(postings: [Posting], row: u64) -> [Posting] {
+fn in_row(postings: [Posting], row: u64) -> [Posting] {
     let from = postings.partition_point { p => p.row() < row }
     let to = postings.partition_point { p => p.row() <= row }
     postings[from..to]
 }
 
-pub fn Span.width(span: Span) -> u64 { span.end - span.start }
+fn Span.width(span: Span) -> u64 { span.end - span.start }

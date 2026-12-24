@@ -62,7 +62,7 @@ fn TextRow.new(text: str, line: TextLine, limit: u64) -> TextRow {
 @derive(Copy, std.Default)
 pub struct Page { pub skip: u64, pub limit: u64, pub context: u64 }
 
-pub const SNIPPET_BYTES: u64 = 144
+const SNIPPET_BYTES: u64 = 144
 
 pub fn Library.search(library: Library, query: Query, page: Page) -> Results fails { Error } {
     let found = library.find(query.clone())?
@@ -136,7 +136,7 @@ priv fn clip(spans: [Span], shown: Span) -> Vec<Span> {
         if span.end > shown.start && span.start < shown.end]
 }
 
-pub fn excerpt(text: str, best: Span) -> Span {
+fn excerpt(text: str, best: Span) -> Span {
     if text.len() <= SNIPPET_BYTES { return Span { start: 0, end: text.len() } }
     let lead = std.num.min(SNIPPET_BYTES.saturating_sub(best.width()), 48)
     let start = std.num.min(best.start.saturating_sub(lead), text.len() - SNIPPET_BYTES)
@@ -145,7 +145,7 @@ pub fn excerpt(text: str, best: Span) -> Span {
     Span { start, end }
 }
 
-pub fn Scope.report(scope: Scope) -> ScopeReport {
+fn Scope.report(scope: Scope) -> ScopeReport {
     let report = ScopeReport {
         kind: scope.kind.name(), name: scope.name.clone(), qualified: scope.qualified.clone(), from: scope.first, to: scope.last,
         public: .None, level: .None, version: .None,

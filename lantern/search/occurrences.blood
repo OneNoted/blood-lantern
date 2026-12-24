@@ -1,7 +1,7 @@
 namespace lantern
 
 @derive(Copy)
-pub enum Rows { Every, Only { row: u64 } }
+enum Rows { Every, Only { row: u64 } }
 
 priv fn Rows.narrow(rows: Rows, postings: [Posting]) -> [Posting] from { postings } {
     match rows {
@@ -18,7 +18,7 @@ priv fn push_postings(mut found: Vec<Posting>, map: Map<str, Vec<Posting>>, name
     if postings_of(map, name, rows) is .Some(postings) { for posting in postings { found.push(posting) } }
 }
 
-pub fn Index.occurrences(index: Index, clause: Clause, rows: Rows) -> Vec<Posting> {
+fn Index.occurrences(index: Index, clause: Clause, rows: Rows) -> Vec<Posting> {
     let found: Vec<Posting> = []
     match clause {
         .Text(term) => return index.term_occurrences(term, rows),

@@ -2,22 +2,22 @@ namespace lantern
 
 pub struct Corpus { pub lines: u64 = 0, pub words: u64 = 0, pub lines_with: Vec<u64> }
 
-pub fn Corpus.new(query: Query) -> Corpus { Corpus { lines_with: Vec.filled(query.clauses.len(), 0) } }
+fn Corpus.new(query: Query) -> Corpus { Corpus { lines_with: Vec.filled(query.clauses.len(), 0) } }
 
-pub fn Corpus.add(mut corpus: Corpus, index: Index, matches: Matches) {
+fn Corpus.add(mut corpus: Corpus, index: Index, matches: Matches) {
     corpus.lines += index.totals.lines
     corpus.words += index.totals.words
     for clause in 0..matches.hits.len() { corpus.lines_with[clause] += matches.hits[clause].len() }
 }
 
 @derive(Copy)
-pub struct Weight { pub rarity: u64, pub boost: u64 }
+struct Weight { rarity: u64, boost: u64 }
 
-pub fn Corpus.weights(corpus: Corpus, query: Query) -> Vec<Weight> {
+fn Corpus.weights(corpus: Corpus, query: Query) -> Vec<Weight> {
     [Weight { rarity: rarity(corpus.lines, corpus.lines_with[i]), boost: query.clauses[i].clause.boost() } for i in 0..query.clauses.len()]
 }
 
-pub fn Weight.points(weight: Weight, corpus: Corpus, count: u64, length: u64) -> u64 {
+fn Weight.points(weight: Weight, corpus: Corpus, count: u64, length: u64) -> u64 {
     let gain = 22 * weight.rarity * weight.boost * count * corpus.words
     let norm = 4 * ((10 * count + 3) * corpus.words + 9 * length * corpus.lines)
     std.num.max((gain + norm / 2) / norm, 1)

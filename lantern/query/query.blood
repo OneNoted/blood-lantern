@@ -14,7 +14,7 @@ pub enum Step {
 
 pub const QUERY_BYTES: u64 = 1_024
 priv const MAX_PARENS: u64 = 16
-pub const MAX_GAP: u64 = 64
+const MAX_GAP: u64 = 64
 
 pub fn Query.parse(source: str) -> Query fails { Error } {
     let parser = Parser { lexemes: read_lexemes(source)?, query: Query { clauses: [], steps: [] } }

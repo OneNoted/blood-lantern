@@ -36,7 +36,7 @@ pub struct Sites {
 @derive(std.Json)
 pub struct Site { pub path: str, pub line: u64, pub start: u64, pub end: u64 }
 
-pub const MAX_NAMES: u64 = 100
+const MAX_NAMES: u64 = 100
 
 pub fn Library.links(library: Library, path: str, line: u64) -> Links fails { Error } {
     let own = library.find_pack(path)?
