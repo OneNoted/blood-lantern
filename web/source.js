@@ -180,7 +180,7 @@ class SourceView {
     go.max = String(file?.lines || 1)
     go.value = file?.lines ? String(this.line) : ""
     const nodes = rows.map(row => this.#row(row))
-    if (!nodes.length) nodes.push(element("p", "empty", file ? "This file is empty." : "This snapshot has no files."))
+    if (!nodes.length) nodes.push(element("p", "empty", file ? "This file is empty." : "There are no files."))
     get("source-lines").replaceChildren(...nodes)
     this.reveal()
   }

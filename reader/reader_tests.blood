@@ -9,8 +9,8 @@ test "the page is made of the files in web/ and the engine" {
 }
 
 test "a page ends with its settings and its data" {
-    let page = write_page(Settings { title: "<Yard>", query: "a \"b\"", group: "path" }, b"snapshot").into_str()?
+    let page = write_page(Settings { title: "<Yard>", query: "a \"b\"", group: "path" }, b"[]").into_str()?
     assert page.contains("{\"title\":\"\\u003cYard>\",\"query\":\"a \\\"b\\\"\",\"group\":\"path\"}</script>")
-    let data = page.split("<script id=\"snapshot\" type=\"application/octet-stream\">")[1].split("<")[0].clone()
-    assert unpack(data) == b"snapshot".to_vec() && page.ends_with("</body></html>\n")
+    let data = page.split("<script id=\"sources\" type=\"application/octet-stream\">")[1].split("<")[0].clone()
+    assert unpack(data) == b"[]".to_vec() && page.ends_with("</body></html>\n")
 }

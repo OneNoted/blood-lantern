@@ -3,10 +3,10 @@ namespace lantern.reader
 @derive(std.Json)
 pub struct Settings { pub title: str, pub query: str, pub group: str }
 
-pub fn write_page(settings: Settings, snapshot: [u8]) -> Vec<u8> {
+pub fn write_page(settings: Settings, sources: [u8]) -> Vec<u8> {
     let page = unpack(TEMPLATE)
     page.push_str("<script id=\"settings\" type=\"application/json\">${std.json.encode(settings).replace("<", "\\u003c")}</script>\n")
-    push_data(mut page, "snapshot", snapshot)
+    push_data(mut page, "sources", sources)
     page.push_str("</body></html>\n")
     page
 }

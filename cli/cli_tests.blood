@@ -186,7 +186,7 @@ test "control characters never reach the terminal" {
     }
 }
 
-test "an exported page carries the snapshot and nothing readable from it" {
+test "an exported page carries the texts and nothing readable from them" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
         write("notes.txt", "</script><b>secret</b>")?
         assert lantern(["export", "page.html", "notes.txt", "--title", "</script>", "-q", "secret", "--group", "ext"])?.code == 0

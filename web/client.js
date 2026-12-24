@@ -9,7 +9,7 @@ async function unpack(id) {
 try {
   const settings = JSON.parse(get("settings").textContent)
   const engine = await Lantern.load(await unpack("engine"))
-  const overview = engine.open(await unpack("snapshot"))
+  const overview = engine.read(JSON.parse(decoder.decode(await unpack("sources"))))
   document.title = settings.title + " · Lantern"
   get("book-title").textContent = settings.title
   get("book-count").textContent = number(overview.totals.files) + " files  ·  " + number(overview.totals.words) + " words"
