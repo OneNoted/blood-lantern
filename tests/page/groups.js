@@ -1,5 +1,3 @@
-"use strict"
-
 {
   const get = id => document.getElementById(id)
   const filter = get("group-filter")
@@ -15,6 +13,7 @@
     get(name).value = value
     get(name).dispatchEvent(new Event("change"))
   }
+  while (document.title === "Lantern" && get("failure").hidden) await new Promise(resolve => setTimeout(resolve, 10))
   try {
     check(get("group-by").value === "project", "preset grouping")
     check(get("match-count").textContent === "539", "all source lines")

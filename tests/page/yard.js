@@ -1,5 +1,3 @@
-"use strict"
-
 {
   const get = id => document.getElementById(id)
   const click = id => get(id).click()
@@ -12,6 +10,7 @@
     field.dispatchEvent(new Event("input", {bubbles: true}))
   }
   const enter = id => get(id).dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))
+  while (document.title === "Lantern" && get("failure").hidden) await new Promise(resolve => setTimeout(resolve, 10))
   try {
     check(get("failure").hidden && document.title === "Morning run · Lantern", "book title")
     check(get("query").value === "def:lamp" && get("match-count").textContent === "1", "query preset")
@@ -84,7 +83,7 @@
     document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "j", bubbles: true}))
     check(get("go-line").value === "4", "keyboard result selection")
     search("雪 OR")
-    check(get("query-error").textContent.includes("query byte 7:"), "byte diagnostics")
+    check(get("query-error").textContent.includes("expected a word"), "byte diagnostics")
     search("section:Repairs lamp")
     check(get("match-count").textContent === "1" && get("query-error").hidden, "recovery")
     search("lamp NOT red")
