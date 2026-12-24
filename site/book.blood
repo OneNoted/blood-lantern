@@ -8,7 +8,7 @@ struct Town { query: str, houses: Vec<House>, lit: Vec<Light> }
 @derive(std.Json)
 struct House { name: str, about: str, files: u64 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 struct Light { file: u64, lines: u64 }
 
 struct Unknown { name: str }
