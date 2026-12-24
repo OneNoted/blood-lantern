@@ -1,7 +1,7 @@
 namespace lantern
 
 @derive(Copy, Eq)
-priv enum Mark { Name, Title, Dot, At, OpenParen, CloseParen, OpenAngle, CloseAngle, OpenBrace, CloseBrace, Semicolon, Other }
+priv enum Mark { Name, NameInText, Title, Dot, At, OpenParen, CloseParen, OpenAngle, CloseAngle, OpenBrace, CloseBrace, Semicolon, Other }
 
 @derive(Copy)
 priv struct Token { mark: Mark, span: Span }
@@ -49,9 +49,9 @@ priv fn Index.read_code_line(mut index: Index, mut scan: BloodScan, text: str, t
         index.lines[row].scope = scan.scope()
     }
     for token in tokens {
-        let word = if token.mark is .Name { text[token.span.start..token.span.end].clone() } else { "" }
+        let word = if token.mark is .Name | .NameInText { text[token.span.start..token.span.end].clone() } else { "" }
         let named = own is .Some(span) && token.span.start >= span.start && token.span.end <= span.end
-        if token.mark is .Name && !named && !is_keyword(word) && word.len() <= NAME_BYTES {
+        if !word.is_empty() && !named && !is_keyword(word) && word.len() <= NAME_BYTES {
             index.references.push_entry(word.clone(), Posting.new(row, 0, token.span))
         }
         scan.step(mut index, word, token.mark, number)
@@ -253,7 +253,8 @@ priv fn BloodScan.read_hole(mut scan: BloodScan, text: str, mut at: u64, braces:
         .OpenBrace => { scan.quotes[hole] = .Hole(braces + 1) },
         .CloseBrace if braces == 0 => scan.quotes.truncate(hole),
         .CloseBrace => { scan.quotes[hole] = .Hole(braces - 1) },
-        _ => return .Some(token),
+        .Name => return .Some(Token { mark: .NameInText, span: token.span }),
+        _ => {},
     }
     .None
 }
@@ -281,7 +282,7 @@ priv fn BloodScan.read_text(mut scan: BloodScan, text: str, mut at: u64, quote: 
         } else if holes && text.byte(start) == '$' && at < text.len() && is_name_start(text.byte(at)) {
             let name = at
             at = name_end(text, name)
-            return .Some(Token { mark: .Name, span: Span { start: name, end: at } })
+            return .Some(Token { mark: .NameInText, span: Span { start: name, end: at } })
         } else if std.text.matches_at(text, start, close) {
             at = start + close.len()
             scan.quotes.truncate(scan.quotes.len() - 1)

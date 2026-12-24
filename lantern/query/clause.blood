@@ -130,10 +130,9 @@ priv fn read_phrase(text: str, at: u64) -> Term fails { Error } {
 }
 
 priv fn read_prefix(text: str, at: u64) -> Term fails { Error } {
-    if text.is_empty() || text.skip_bytes(0, { byte => in_word(byte) }) < text.len() {
-        fail refuse(at, "expected one word before the *")
-    }
-    .Prefix(std.text.lower(text))
+    let words = split_words(text)
+    if words.len() != 1 || words[0].span.width() < text.len() { fail refuse(at, "expected one word before the *") }
+    .Prefix(words[0].key.clone())
 }
 
 priv fn read_lines(text: str, at: u64) -> Clause fails { Error } {

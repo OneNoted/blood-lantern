@@ -14,7 +14,7 @@ priv fn any_text(mut t: std.Tape) -> str {
     let out = ""
     for _ in 0..t.uint_span(0, 24) {
         out.push(VOCABULARY[t.pick(VOCABULARY.len())])
-        out.push([" ", "\n", "-", "_ ", "\r\n", "\n\n"][t.pick(6)])
+        out.push([" ", "\n", "-", "_ ", "\r\n", "\n\n", "—"][t.pick(7)])
     }
     out
 }
@@ -180,8 +180,9 @@ test "no text makes the scanners trap, and their scopes stay inside the file" {
 
 priv fn any_code(mut t: std.Tape) -> str {
     let parts = [
-        "fn a", "() {", "}", "\n", "pub ", "test \"x\" ", "impl B {\n", "\"\"\"", "\"", "'", "// ", "@derive(", ")", ".", "雪", "needs { ", "# 1.2.3\n",
-        "## b\n", "===\n", "```\n", "~~~", "<!--", "-->", "   ", "text\n", ";",
+        "fn a", "() {", "}", "\n", "\n", "pub ", "test \"x\" ", "impl B {\n", "\"\"\"", "\"", "'", "// ", "@derive(", ")", ".", "雪", "needs { ", "# 1.2.3\n",
+        "## b\n", "===\n", "```\n", "~~~", "<!--", "-->", "   ", "text\n", ";", r"${", r"$x", "r#\"", "\"#", "\\", "b\"", "test", "- ", "1. ", "---\n", "<",
+        ">", "fails ", "e\u{301}",
     ]
     std.text.join([parts[t.pick(parts.len())].clone() for _ in 0..t.uint_span(0, 40)], "")
 }

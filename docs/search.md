@@ -24,7 +24,7 @@ Lantern looks at one line at a time. A result is a line, with its path, line, co
 | `lamp BEFORE/0 door` | `door` right after `lamp` |
 | `*` | Every line that has a word |
 
-A word is a run of letters and digits. Everything else in ASCII ends it, so `signal_box` is two words and `parseInt` is one. Characters outside ASCII belong to the word, also punctuation such as `“`. Capitals are ignored in every alphabet, accents are not. `lantern terms` shows how a text is cut:
+A word is a run of letters and digits in any script. Everything else ends it, so `signal_box` and `don't` are two words and `parseInt` is one. Chinese and Japanese are written without spaces, so there a whole run of characters is one word. Capitals are ignored in every alphabet, accents are not. `lantern terms` shows how a text is cut:
 
 ```
 $ lantern terms 'Signal_box 14'

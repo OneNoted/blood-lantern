@@ -100,6 +100,8 @@ fn page() -> str {
 fn long() -> str { "bell {
     fn bell() {" }
 fn last(r#type: u64) {}
+fn odd() -> str { "雪雪 ${
+test}雪" }
 "##
     assert outline([("a.blood", source.clone())])? == """
         2-2 fn show
@@ -110,6 +112,7 @@ fn last(r#type: u64) {}
         8-12 fn page
         13-14 fn long
         15-15 fn last
+        16-17 fn odd
         """
     let index = index_of([("a.blood", source.clone())])?
     assert rows(index, "ref:lamp")? == "0 1 7" && rows(index, "symbol:bell")? == "" && rows(index, "ref:r OR ref:b OR ref:type")? == ""

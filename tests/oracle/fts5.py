@@ -8,11 +8,12 @@ from pathlib import Path
 
 lantern = Path(sys.argv[1]).resolve()
 rng = random.Random(971)
-nouns = "station north south east cabin rain wheel rail railway route brass night key light open".split()
+nouns = "station north south east cabin rain wheel rail railway route brass night key light Öl été 雪".split()
+gaps = [". ", " ", "_", "-", "  ", "—", "” “", "\u00a0", "… ", "、"]
 
 
 def line():
-    text = rng.choice([". ", " ", "_", "-", "  "]).join(rng.choices(nouns, k=rng.randrange(1, 10)))
+    text = "".join(word + rng.choice(gaps) for word in rng.choices(nouns, k=rng.randrange(1, 10)))
     return rng.choice([text, text.upper(), text.capitalize()])
 
 
@@ -37,7 +38,7 @@ def query(depth):
 
 lines = [line() for _ in range(3000)]
 table = sqlite3.connect(":memory:")
-table.execute("CREATE VIRTUAL TABLE lines USING fts5(body, tokenize='ascii')")
+table.execute("CREATE VIRTUAL TABLE lines USING fts5(body, tokenize='unicode61 remove_diacritics 0')")
 table.executemany("INSERT INTO lines VALUES (?)", [(text,) for text in lines])
 queries = [query(3) for _ in range(400)]
 

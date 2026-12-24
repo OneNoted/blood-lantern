@@ -12,11 +12,15 @@ pub fn split_words(text: str) -> Vec<Word> {
 }
 
 priv fn next_word(text: str, mut at: u64) -> Option<Span> {
-    let bytes: [u8] = text
-    while at < bytes.len() && !in_word(bytes[at]) { at += 1 }
+    while at < text.len() && !is_letter_at(text, at) { at = text.next_grapheme(at) }
     let start = at
-    while at < bytes.len() && in_word(bytes[at]) { at += 1 }
+    while at < text.len() && is_letter_at(text, at) { at = text.next_grapheme(at) }
     if at > start { .Some(Span { start, end: at }) } else { .None }
+}
+
+priv fn is_letter_at(text: str, at: u64) -> bool {
+    let byte = text.byte(at)
+    if byte < 128 { std.text.is_ascii_alnum(byte) } else { std.text.is_alphanumeric(std.text.decode_char(text, at).c) }
 }
 
 priv fn count_words(text: str) -> u64 {
@@ -25,8 +29,6 @@ priv fn count_words(text: str) -> u64 {
     while next_word(text, mut at) is .Some(_) { count += 1 }
     count
 }
-
-priv fn in_word(byte: u8) -> bool { byte >= 128 || std.text.is_ascii_alnum(byte) }
 
 @derive(Copy)
 struct TextLine { number: u64, origin: u64, size: u64 }
