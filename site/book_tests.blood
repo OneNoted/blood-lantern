@@ -1,12 +1,12 @@
 namespace lantern.site
 
 test "the page shows the first matches with their places" {
-    let sources = [
+    let sources: Vec<lantern.Source> = [
         lantern.Source { path: "atoll/docs/a.md", text: "# Lamps\n<lamp> & light\n" },
         lantern.Source { path: "strata/b.blood", text: "fn door() {}\n" },
         lantern.Source { path: "strata/c.blood", text: "    lamp()\n" },
     ]
-    let book = Book.open(sources, "atoll disk images\nstrata a log\n")?
+    let book = Book.open(move sources, "atoll disk images\nstrata a log\n")?
     assert book.fill("projects")? == "2" && book.fill("files")? == "3" && book.fill("found")? == "2 lines in 2 files"
     assert book.fill("count door")? == "1" && book.fill("query")? == "lamp OR light*"
     let hits = book.fill("hits")?
@@ -14,15 +14,17 @@ test "the page shows the first matches with their places" {
     assert hits.contains("https://github.com/OneNoted/blood-atoll/blob/main/docs/a.md#L2")
     let town = book.fill("town")?
     assert town.contains("{\"name\":\"strata\",\"about\":\"a log\",\"files\":2}") && town.contains("{\"file\":2,\"lines\":1}")
-    assert (try book.fill("colour")) is .Err(_)
+    let unknown: Option<str> = try book.fill("colour")
+    assert unknown is .None
 }
 
 test "numbers are written in groups of three" {
     assert group_digits(7) == "7" && group_digits(1_050) == "1,050" && group_digits(12_345_678) == "12,345,678"
 }
 
+priv fn takes(path: str) -> bool { belongs(lantern.Source { path: path.clone(), text: "lamp" }) }
+
 test "tests, old notes and Lantern's own page stay out" {
-    let takes = { path: str => belongs(lantern.Source { path: path.clone(), text: "lamp" }) }
     assert takes("atoll/README.md") && takes("lantern/cli/main.blood")
     assert !takes("lantern/site/book.blood") && !takes("atoll/disk_tests.blood") && !takes("atoll/docs/releases/v1.md") && !takes("atoll/CHANGELOG.md")
 }
