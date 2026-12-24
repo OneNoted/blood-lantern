@@ -220,7 +220,7 @@ async function openFolder(files, title) {
     if (!inOrder(opened.files)) opened.files.sort((a, b) => house(a.path) < house(b.path) ? -1 : 1)
     furnish(opened, housesOf(opened.files, title), title)
     const {totals, ms, skipped, full} = opened
-    get("about").textContent = `${digits(totals.lines)} lines from “${title}”, indexed in ${Math.round(ms)} ms. They stay in this tab.`
+    get("about").textContent = `${digits(totals.lines)} ${totals.lines === 1 ? "line" : "lines"} from “${title}”, indexed in ${Math.round(ms)} ms. They stay in this tab.`
     get("yours-text").textContent = full ? "There was more than one search can hold, so some files were left out."
       : skipped ? `Left out ${digits(skipped)} ${skipped === 1 ? "file" : "files"}: hidden, built, or not text.` : ""
     get("yours").hidden = false
