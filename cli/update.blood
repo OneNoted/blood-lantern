@@ -11,7 +11,9 @@ fn update(path: str, move edits: lantern.Edits, dry_run: bool) -> lantern.Refres
     let old = parse_snapshot(path, read_open(file, path, lantern.SNAPSHOT_BYTES)?)?
     let next = lantern.refresh(old.entries()?, edits)?
     let bytes = lantern.Snapshot.encode(next.entries, lantern.PACK_TARGET)?
-    if !dry_run && !old.as_bytes().eq(bytes) { replace(target, bytes, stat.mode.to_u32() & 0o777)? }
+    if !dry_run && !old.as_bytes().eq(bytes) {
+        try { replace(target, bytes, stat.mode.to_u32() & 0o777)? } catch { error => fail error.with_path(path) }
+    }
     next
 }
 
