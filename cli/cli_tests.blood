@@ -121,6 +121,43 @@ test "an update keeps what did not change" {
     }
 }
 
+test "a folder or an extension that is not there is refused before anything is written" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        write_yard()?
+        assert lantern(["build", "yard.lnt", "yard"])?.code == 0
+        let whole = std.sys.Fs.read("yard.lnt")?
+        let refusals: Vec<(Vec<str>, str)> = [
+            (["build", "part.lnt", "-i", "yard.lnt", "--project", "logs", "--project", "lgos"], "lantern: no text file is in the folder lgos\n"),
+            (["build", "part.lnt", "-i", "yard.lnt", "--ext", "pdf"], "lantern: there is no text file to take\n"),
+            (["export", "part.html", "yard", "--ext", "pdf"], "lantern: there is no text file to take\n"),
+            (["update", "yard.lnt", "yard", "--prune", "--project", "lgos"], "lantern: no text file is in the folder lgos\n"),
+            (["update", "gone.lnt", "yard"], "lantern: gone.lnt: No such file or directory\n"),
+        ]
+        for (words, reason) in refusals {
+            let refused = lantern(words.clone())?
+            assert refused.code == 2 && refused.err == reason
+        }
+        for ext in ["a.b", "md,", "a/b"] { assert lantern(["build", "part.lnt", "yard", "--ext", ext.clone()])?.err.contains("an extension such as md") }
+        assert std.sys.Fs.read("yard.lnt")? == whole && !std.sys.Fs.exists("part.lnt")? && !std.sys.Fs.exists("part.html")?
+    }
+}
+
+test "nothing to show is said, and is exit status 1 when nothing was found" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        write("platform.txt", PLATFORM)?
+        let runs: Vec<(Vec<str>, u8, str)> = [
+            (["search", "tram"], 1, "no line matches\n"), (["facets", "path", "tram"], 1, "no line matches\n"),
+            (["concord", "tram"], 1, "no line has these words\n"), (["suggest", "zz"], 1, "no word begins like this\n"),
+            (["count", "tram"], 0, ""), (["search", "lamp", "--skip", "9"], 0, "none of 2 matching lines shown\n"),
+            (["concord", "-"], 2, "lantern: expected a word\n"), (["count", "x".repeat(1_025)], 2, "lantern: query exceeds 1024 bytes\n"),
+        ]
+        for (words, code, note) in runs {
+            let told = lantern(words.clone())?
+            assert told.code == code && told.err == note
+        }
+    }
+}
+
 test "facets, outlines and links are tables of places" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
         write_yard()?
@@ -169,6 +206,9 @@ test "a session answers every line and remembers a failure" {
         let lines = answers.out.lines()
         assert answers.code == 2 && lines.len() == 4 && lines[0].contains("\"total\":1") && lines[3].contains("\"total\":1")
         assert lines[1] == "{\"error\":\"expected a word, phrase or group\\n  lamp AND\\n          ^\"}"
+        std.sys.Stdio.Capture.feed(b"night\nl\xffamp\r\nbrass\r\n")
+        let mixed = lantern(["session", "--json", "platform.txt"])?.out.lines()
+        assert mixed.len() == 3 && mixed[1] == "{\"error\":\"a query is UTF-8 text\"}" && mixed[2].contains("\"total\":1")
         std.sys.Stdio.Capture.feed_text("night\n:quit\nbrass\n")
         assert lantern(["session", "platform.txt"])?.out == "platform.txt:4:35  1668  Check the platform lamp after the [night] train arrives.\n"
     }

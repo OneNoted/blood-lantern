@@ -3,7 +3,8 @@ namespace lantern
 @derive(Copy, Eq, std.Default, std.Json)
 pub struct Totals { pub files: u64, pub bytes: u64, pub lines: u64, pub words: u64 }
 
-pub const FILE_BYTES: u64 = 4_194_304
+priv const MIB: u64 = 1_048_576
+pub const FILE_BYTES: u64 = 4 * MIB
 priv const LINE_BYTES: u64 = 65_535
 priv const PATH_BYTES: u64 = 4_096
 pub const PACK_LIMIT: Totals = Totals { files: 512, bytes: 8_388_608, lines: 65_536, words: 262_144 }
@@ -20,13 +21,15 @@ pub fn Totals.fits(t: Totals, limit: Totals) -> bool {
 
 pub fn Totals.check(t: Totals, holder: str, limit: Totals) fails { Error } {
     if !t.fits(limit) {
-        fail .TooLarge("$holder holds at most ${limit.files} files, ${limit.bytes} bytes, ${limit.lines} lines with words and ${limit.words} words")
+        fail .TooLarge("$holder holds at most ${limit.files} files, ${show_size(limit.bytes)} of text, ${limit.lines} lines with words and ${limit.words} words")
     }
 }
 
+pub fn show_size(bytes: u64) -> str { if bytes % MIB == 0 { "${bytes / MIB} MiB" } else { "$bytes bytes" } }
+
 pub fn measure_source(path: str, text: str) -> Totals fails { Error } {
     if path.is_empty() || path.len() > PATH_BYTES || path.contains("\0") { fail .Source { path: path.clone(), reason: "this name cannot be stored" } }
-    if text.len() > FILE_BYTES { fail .Source { path: path.clone(), reason: "it is larger than $FILE_BYTES bytes" } }
+    if text.len() > FILE_BYTES { fail .Source { path: path.clone(), reason: "it is larger than ${show_size(FILE_BYTES)}" } }
     if text.contains("\0") { fail .NotText(path.clone()) }
     let totals = Totals { files: 1, bytes: text.len(), lines: 0, words: 0 }
     let cursor = TextCursor {}

@@ -12,7 +12,7 @@ pub enum Step {
     Or { left: u64, right: u64 }
 }
 
-priv const QUERY_BYTES: u64 = 1_024
+pub const QUERY_BYTES: u64 = 1_024
 priv const MAX_PARENS: u64 = 16
 pub const MAX_GAP: u64 = 64
 

@@ -3,13 +3,27 @@ namespace lantern.cli
 @derive(cli.Command)
 struct Selection {
     @cli.Command(value_name: "LIST", delimiter: ",", help: "Keep only files with these extensions, such as md,txt")
-    ext: Vec<str>
+    ext: Vec<Extension>
     @cli.Command(value_name: "FOLDER", help: "Keep only these top-level folders, or . for files outside any")
     project: Vec<str>
 }
 
+struct Extension { suffix: str }
+
+impl cli.Value for Extension {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Extension fails { cli.ValueError } {
+        let text = texts[0].clone()
+        Extension { suffix: lantern.read_extension(text) ?? fail cli.ValueError { text, expected: "an extension such as md" } }
+    }
+    fn choices() -> Vec<str> { [] }
+}
+
 fn open_snapshot(path: str) -> lantern.Snapshot needs { std.sys.Fs } fails { Fault, std.sys.IoError } {
-    let bytes = read_file(path, lantern.SNAPSHOT_BYTES)?
+    parse_snapshot(path, read_file(path, lantern.SNAPSHOT_BYTES)?)?
+}
+
+fn parse_snapshot(path: str, move bytes: Vec<u8>) -> lantern.Snapshot fails { Fault } {
     try { lantern.Snapshot.open(bytes)? } catch { error => fail .Unreadable { path: path.clone(), reason: error.message() } }
 }
 
@@ -30,19 +44,24 @@ fn Selection.entries(selection: Selection, input: Input) -> Vec<lantern.Entry>
     if input.index is .Some(path) {
         entries = open_snapshot(path)?.entries()?
         entries.retain { entry => selection.takes(entry.source.path) }
+        let paths = [entry.source.path.clone() for entry in entries]
+        selection.check_projects(paths)?
         for entry in entries { entry.verify()? }
     } else {
         let sources = selection.sources(input.places(), .None)?
         for source in move sources { entries.push(lantern.Entry.encode(move source)?) }
         entries.sort_by { a, b => a.source.path.cmp(b.source.path) }
     }
+    if entries.is_empty() { fail .NoText }
     entries
 }
 
 fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>) -> Vec<lantern.Source>
-    needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
+    needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
     let sources = read_paths(paths, .FromFolder)?
     sources.retain { source => selection.takes(source.path) }
+    let kept = [source.path.clone() for source in sources]
+    selection.check_projects(kept)?
     if stdin is .Some(path) {
         let bytes = std.bytes.Bytes.new()
         while bytes.len() <= lantern.FILE_BYTES && std.sys.Stdio.read_in(mut bytes)? > 0 {}
@@ -54,7 +73,11 @@ fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>) -> 
 fn Selection.takes(selection: Selection, path: str) -> bool {
     let known = lantern.extension_of(path) ?? ""
     (selection.project.is_empty() || selection.project.contains(lantern.project_of(path))) &&
-        (selection.ext.is_empty() || selection.ext.any { ext => (lantern.read_extension(ext) ?? "") == known })
+        (selection.ext.is_empty() || selection.ext.any { ext => ext.suffix == known })
+}
+
+priv fn Selection.check_projects(selection: Selection, paths: [str]) fails { Fault } {
+    for name in selection.project { if !paths.any({ path => lantern.project_of(path) == name }) { fail .NoProject(name.clone()) } }
 }
 
 @derive(Copy)
@@ -106,12 +129,18 @@ priv fn Naming.leave_out(naming: Naming, path: str, kind: std.sys.IoKind) needs 
 priv fn read_file(path: str, limit: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     let file = std.sys.Fs.open(path, .Read)?
     defer std.sys.Fs.close_quiet(move file)
+    read_open(file, path, limit)?
+}
+
+fn read_open(file: std.os.Fd, path: str, limit: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     let bytes = std.bytes.Bytes.new()
     try { while bytes.len() <= limit && std.sys.Fs.read_some(file, mut bytes)? > 0 {} } catch { error => fail error.with_path(path) }
     bytes.into_vec()
 }
 
+fn check_unused(path: str) needs { std.sys.Fs } fails { Fault, std.sys.IoError } { if std.sys.Fs.exists(path)? { fail .Exists(path.clone()) } }
+
 fn create(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Fault, std.sys.IoError } {
-    if std.sys.Fs.exists(path)? { fail .Exists(path.clone()) }
+    check_unused(path)?
     std.sys.Fs.write_atomic(path, bytes)?
 }

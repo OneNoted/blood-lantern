@@ -215,6 +215,8 @@ enum Fault {
     Busy(str)
     Replaced(str)
     Unprintable(str)
+    NoProject(str)
+    NoText
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { run(std.os.args()) }
@@ -230,6 +232,10 @@ fn run(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         Fault.Busy(path) => complain("another program is changing $path, try again"),
         Fault.Replaced(path) => complain("$path was replaced while it was read, try again"),
         Fault.Unprintable(path) => complain("$path contains control characters, send the output to a file"),
+        Fault.NoProject(name) => complain("no text file is in the folder $name"),
+        Fault.NoText => complain("there is no text file to take"),
+        lantern.Error.Query { reason, .. } => complain(reason),
+        lantern.Error.TooLarge(reason) => complain("$reason. Name a smaller folder, or fewer files"),
         error => complain(error.message()),
     }
 }

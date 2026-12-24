@@ -2,13 +2,13 @@ namespace lantern.cli
 
 fn update(path: str, move edits: lantern.Edits, dry_run: bool) -> lantern.Refresh
     needs { std.sys.Fs } fails { Fault, lantern.Error, std.sys.IoError } {
-    let target = std.sys.Fs.resolve(path)?
-    let file = std.sys.Fs.open(target, .Read)?
+    let target = try { std.sys.Fs.resolve(path)? } catch { error => fail error.with_path(path) }
+    let file = try { std.sys.Fs.open(target, .Read)? } catch { error => fail error.with_path(path) }
     defer std.sys.Fs.close_quiet(move file)
     std.sys.Fs.lock(file, .ExclusiveNonBlocking) catch { _ => fail .Busy(path.clone()) }
     let stat = std.sys.Fs.stat_fd(file)?
     if std.sys.Fs.stat(target)?.file_id() != stat.file_id() { fail .Replaced(path.clone()) }
-    let old = open_snapshot(target)?
+    let old = parse_snapshot(path, read_open(file, path, lantern.SNAPSHOT_BYTES)?)?
     let next = lantern.refresh(old.entries()?, edits)?
     let bytes = lantern.Snapshot.encode(next.entries, lantern.PACK_TARGET)?
     if !dry_run && !old.as_bytes().eq(bytes) { replace(target, bytes, stat.mode.to_u32() & 0o777)? }

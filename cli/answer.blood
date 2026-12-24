@@ -5,12 +5,14 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
         .Search { query, input, listing, skip, context, explain } => {
             let results = open_library(input)?.search(read_query(query)?, lantern.Page { skip, limit: listing.limit, context })?
             print_results(results, listing, explain)?
-            return found(results.total)
+            return if results.total == 0 { 1 } else { 0 }
         },
         .Count { query, input } => print("${open_library(input)?.find(read_query(query)?)?.hits.len()}\n")?,
         .Facets { field, query, input, listing } => {
             let library = open_library(input)?
-            print_report(library.facets(library.find(read_query(query)?)?.hits, field, listing.limit)?, listing.json)?
+            let facets = library.facets(library.find(read_query(query)?)?.hits, field, listing.limit)?
+            print_report(facets, listing.json)?
+            return found(facets.total, listing, "no line matches")
         },
         .Why { query, place, input, json } => {
             let library = open_library(input.or_only(place.path))?
@@ -19,17 +21,20 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
         .Concord { phrase, input, listing } => {
             let uses = open_library(input)?.concord(phrase, listing.limit)?
             print_report(uses, listing.json)?
-            return found(uses.total)
+            return found(uses.total, listing, "no line has these words")
         },
         .Suggest { prefix, input, listing } => {
             let words = open_library(input)?.suggest(prefix, listing.limit)?
             print_report(words, listing.json)?
-            return found(words.total)
+            return found(words.total, listing, "no word begins like this")
         },
         .Outline { input, json } => print_report(open_library(input)?.outline()?, json)?,
         .Links { place, input, json } => print_report(open_library(input.or_only(place.path))?.links(place.path, place.line)?, json)?,
         .Session { input, listing, context, explain } => return hold_session(open_library(input)?, listing, context, explain)?,
-        .Build { output, input, selection, dry_run } => build(output, selection.entries(input)?, dry_run)?,
+        .Build { output, input, selection, dry_run } => {
+            if !dry_run { check_unused(output)? }
+            build(output, selection.entries(input)?, dry_run)?
+        },
         .Update { snapshot, paths, drop, stdin, prune, selection, dry_run } => {
             let edits = lantern.Edits { incoming: selection.sources(paths, stdin)?, drop: drop.clone(), prune }
             let done = show_refresh(update(snapshot, edits, dry_run)?)
@@ -56,6 +61,7 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
         },
         .Export { output, input, selection, title, query, group } => {
             if query is .Some(query) { let _ = read_query(query)? }
+            check_unused(output)?
             let sources: Vec<lantern.Source> = []
             for entry in move selection.entries(input)? { sources.push(entry.source) }
             let settings = lantern.reader.Settings { title: title.clone(), query: query.clone() ?? "", group: group.name() }
@@ -70,7 +76,11 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
     0
 }
 
-priv fn found(total: u64) -> u8 { if total == 0 { 1 } else { 0 } }
+priv fn found(total: u64, listing: Listing, nothing: str) -> u8 needs { std.sys.Stdio } {
+    if total > 0 { return 0 }
+    if !listing.json { std.sys.Stdio.eprintln(nothing) }
+    1
+}
 
 priv fn build(output: str, entries: [lantern.Entry], dry_run: bool) needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
     let bytes = lantern.Snapshot.encode(entries, lantern.PACK_TARGET)?
@@ -83,6 +93,7 @@ struct BadQuery { message: str }
 
 fn read_query(text: str) -> lantern.Query fails { BadQuery } {
     try { lantern.Query.parse(text)? } catch {
+        lantern.Error.Query { reason, .. } if text.len() > lantern.QUERY_BYTES => fail BadQuery { message: reason },
         lantern.Error.Query { at, reason } => {
             let before = std.text.str_width(printable(text[..text.floor_char_boundary(at)]))
             fail BadQuery { message: "$reason\n  ${printable(text)}\n  ${" ".repeat(before)}^" }
@@ -99,13 +110,14 @@ priv fn hold_session(move library: lantern.Library, listing: Listing, context: u
     let code: u8 = 0
     loop {
         if prompt { print("> ")? }
-        let line = try { reader.next_line()? } catch {
-            std.Malformed { .. } | std.io.TooLong { .. } => return complain("a query is one line of UTF-8 text"),
+        let line = try { reader.next_line_bytes()? } catch {
+            std.io.TooLong { .. } => return complain("this line is far too long for a query"),
             error => fail error,
         }
-        let .Some(text) = line else { return code }
-        if text == ":quit" { return code }
+        let .Some(bytes) = line else { return code }
         try {
+            let text = bytes.into_str() ?? fail BadQuery { message: "a query is UTF-8 text" }
+            if text == ":quit" { return code }
             print_results(loaded.search(read_query(text)?, lantern.Page { skip: 0, limit: listing.limit, context })?, listing, explain)?
         } catch {
             BadQuery { message } => {

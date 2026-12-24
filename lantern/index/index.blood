@@ -4,7 +4,7 @@ namespace lantern
 pub struct Source { pub path: str, pub text: str }
 
 pub fn Source.from_bytes(path: str, move bytes: Vec<u8>) -> Source fails { Error } {
-    if bytes.len() > FILE_BYTES { fail .Source { path: path.clone(), reason: "it is larger than $FILE_BYTES bytes" } }
+    if bytes.len() > FILE_BYTES { fail .Source { path: path.clone(), reason: "it is larger than ${show_size(FILE_BYTES)}" } }
     if bytes.contains(0) { fail .NotText(path.clone()) }
     Source { path: path.clone(), text: bytes.into_str() ?? fail .NotText(path.clone()) }
 }

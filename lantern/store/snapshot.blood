@@ -75,7 +75,7 @@ pub fn Snapshot.encode(entries: [Entry], target: Totals) -> Vec<u8> fails { Erro
     }
     if packs.len() > MAX_PACKS { fail .TooLarge("a snapshot holds at most $MAX_PACKS packs") }
     push_directory(mut out, packs)
-    if out.len() > SNAPSHOT_BYTES { fail .TooLarge("a snapshot holds at most $SNAPSHOT_BYTES bytes") }
+    if out.len() > SNAPSHOT_BYTES { fail .TooLarge("a snapshot holds at most ${show_size(SNAPSHOT_BYTES)}") }
     out
 }
 
@@ -112,7 +112,7 @@ priv fn encode_pack(entries: [Entry]) -> (Vec<u8>, u32) fails { Error } {
     let seal = std.compress.deflate.adler32(out)
     out.push_u32_le(seal)
     out.push_bytes(body)
-    if out.len() > PACK_BYTES { fail .TooLarge("one pack holds at most $PACK_BYTES bytes") }
+    if out.len() > PACK_BYTES { fail .TooLarge("one pack holds at most ${show_size(PACK_BYTES)}") }
     (out, seal)
 }
 
@@ -123,7 +123,7 @@ priv fn read_single_pack(bytes: [u8]) -> PackPlace fails { Error } {
 
 priv fn decode_pack(bytes: [u8], base: u64) -> (Vec<Entry>, u32) fails { Error } {
     if !bytes.starts_with(PACK_MAGIC) { fail .NotSnapshot }
-    if bytes.len() > PACK_BYTES { fail damaged(base, "this pack is larger than $PACK_BYTES bytes") }
+    if bytes.len() > PACK_BYTES { fail damaged(base, "this pack is larger than ${show_size(PACK_BYTES)}") }
     try { read_blocks(bytes, base)? } catch {
         std.Malformed { at } => fail damaged(base + at, "unexpected bytes"),
         error => fail error,
@@ -186,7 +186,7 @@ priv fn push_directory(mut out: Vec<u8>, packs: [PackPlace]) {
 }
 
 priv fn read_directory(bytes: [u8]) -> Vec<PackPlace> fails { Error } {
-    if bytes.len() > SNAPSHOT_BYTES { fail damaged(0, "this snapshot is larger than $SNAPSHOT_BYTES bytes") }
+    if bytes.len() > SNAPSHOT_BYTES { fail damaged(0, "this snapshot is larger than ${show_size(SNAPSHOT_BYTES)}") }
     try { read_places(bytes)? } catch { std.Malformed { at } => fail damaged(at, "the list of packs is damaged") }
 }
 

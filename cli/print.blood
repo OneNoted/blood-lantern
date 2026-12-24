@@ -39,7 +39,8 @@ fn print_results(results: lantern.Results, listing: Listing, explain: bool) need
     for hit in results.hits { print(show_hit(hit, explain, paint))? }
     let shown = results.skipped + results.hits.len()
     if results.total == 0 { std.sys.Stdio.eprintln("no line matches") }
-    if shown < results.total { std.sys.Stdio.eprintln("${results.hits.len()} of ${results.total} matching lines, --skip $shown shows more") }
+    else if results.hits.is_empty() { std.sys.Stdio.eprintln("none of ${count_of(results.total, "matching line")} shown") }
+    else if shown < results.total { std.sys.Stdio.eprintln("${results.hits.len()} of ${results.total} matching lines, --skip $shown shows more") }
 }
 
 priv fn show_hit(hit: lantern.LineReport, explain: bool, paint: Paint) -> str {
