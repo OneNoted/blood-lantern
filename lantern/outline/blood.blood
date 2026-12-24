@@ -1,7 +1,7 @@
 namespace lantern
 
 @derive(Copy, Eq)
-priv enum Mark { Name, Title, Dot, At, OpenParen, CloseParen, OpenBrace, CloseBrace, Semicolon, Other }
+priv enum Mark { Name, Title, Dot, At, OpenParen, CloseParen, OpenAngle, CloseAngle, OpenBrace, CloseBrace, Semicolon, Other }
 
 @derive(Copy)
 priv struct Token { mark: Mark, span: Span }
@@ -12,8 +12,11 @@ priv struct Body { scope: u64, depth: u64, state: BodyState }
 @derive(Copy)
 priv enum BodyState { Signature, Clause, Open }
 
+@derive(Copy)
+priv enum Quote { Text { from: u64, holes: bool }, Block, Raw { hashes: u64 }, Hole { braces: u64 } }
+
 priv struct BloodScan {
-    in_block: bool = false
+    quotes: Vec<Quote> = []
     space: str = ""
     depth: u64 = 0
     open: Vec<Body> = []
@@ -81,26 +84,35 @@ priv fn read_declaration(text: str, tokens: [Token]) -> Option<Found> {
 priv fn skip_attributes(tokens: [Token]) -> u64 {
     let at: u64 = 0
     while at < tokens.len() && tokens[at].mark is .At {
-        at += 1
-        while at < tokens.len() && tokens[at].mark is .Name | .Dot { at += 1 }
-        if at == tokens.len() || !(tokens[at].mark is .OpenParen) { continue }
-        while at < tokens.len() && !(tokens[at].mark is .CloseParen) { at += 1 }
-        at = std.num.min(at + 1, tokens.len())
+        at = path_end(tokens, at + 1)
+        if at < tokens.len() && tokens[at].mark is .OpenParen { at = group_end(tokens, at, .OpenParen, .CloseParen) }
     }
     at
+}
+
+priv fn path_end(tokens: [Token], from: u64) -> u64 {
+    let at = std.num.min(from + 1, tokens.len())
+    while at + 1 < tokens.len() && tokens[at].mark is .Dot && tokens[at + 1].mark is .Name { at += 2 }
+    at
+}
+
+priv fn group_end(tokens: [Token], from: u64, open: Mark, close: Mark) -> u64 {
+    let depth: u64 = 0
+    for at in from..tokens.len() {
+        if tokens[at].mark == open { depth += 1 }
+        if tokens[at].mark == close { depth = depth.saturating_sub(1) }
+        if depth == 0 { return at + 1 }
+    }
+    tokens.len()
 }
 
 priv fn read_name(tokens: [Token], kind: Kind) -> Option<Span> {
     if tokens.is_empty() { return .None }
     let span = tokens[0].span
     if kind is .Test { return if tokens[0].mark is .Title && span.end > span.start { .Some(span) } else { .None } }
-    if !(tokens[0].mark is .Name) { return .None }
-    let at: u64 = 1
-    while at + 1 < tokens.len() && tokens[at].mark is .Dot && tokens[at + 1].mark is .Name {
-        span.end = tokens[at + 1].span.end
-        at += 2
-    }
-    .Some(span)
+    let first = if kind is .Impl && tokens[0].mark is .OpenAngle { group_end(tokens, 0, .OpenAngle, .CloseAngle) } else { 0 }
+    if first == tokens.len() || !(tokens[first].mark is .Name) { return .None }
+    .Some(Span { start: tokens[first].span.start, end: tokens[path_end(tokens, first) - 1].span.end })
 }
 
 priv fn BloodScan.scope(scan: BloodScan) -> Option<u64> {
@@ -135,23 +147,34 @@ priv fn BloodScan.declare(mut scan: BloodScan, mut index: Index, file: u64, numb
 }
 
 priv fn BloodScan.close(mut scan: BloodScan, mut index: Index, number: u64) {
-    if scan.open.try_pop() is .Some(body) { index.scopes[body.scope].last = number }
+    if scan.open.try_pop() is .Some(body) { index.scopes[body.scope].last = std.num.max(number, index.scopes[body.scope].first) }
+}
+
+priv fn BloodScan.ends_early(scan: BloodScan) -> bool {
+    let top = scan.open.len()
+    top > 0 && !(scan.open[top - 1].state is .Open) && scan.depth < scan.open[top - 1].depth
+}
+
+priv fn BloodScan.ends_here(scan: BloodScan) -> bool {
+    let top = scan.open.len()
+    top > 0 && scan.open[top - 1].state is .Open && scan.depth <= scan.open[top - 1].depth
 }
 
 priv fn BloodScan.step(mut scan: BloodScan, mut index: Index, word: str, mark: Mark, number: u64) {
-    let top = scan.open.len()
     if mark is .CloseBrace {
         scan.depth = scan.depth.saturating_sub(1)
-        if top > 0 && scan.open[top - 1].state is .Open && scan.depth <= scan.open[top - 1].depth { scan.close(mut index, number) }
+        if scan.ends_early() { scan.close(mut index, number - 1) }
+        if scan.ends_here() { scan.close(mut index, number) }
         return
     }
+    let top = scan.open.len()
     if top > 0 && scan.open[top - 1].depth == scan.depth {
         match (scan.open[top - 1].state, mark) {
-            (.Signature, .Name) if word == "needs" || word == "fails" || word == "ensures" => { scan.open[top - 1].state = .Clause },
+            (.Open, _) => {},
             (.Signature, .OpenBrace) => { scan.open[top - 1].state = .Open },
-            (.Clause, .OpenBrace) => { scan.open[top - 1].state = .Signature },
-            (.Signature, .Semicolon) => scan.close(mut index, number),
-            _ => {},
+            (_, .Semicolon) => scan.close(mut index, number),
+            (_, .Name) if word == "needs" || word == "fails" || word == "ensures" => { scan.open[top - 1].state = .Clause },
+            _ => { scan.open[top - 1].state = .Signature },
         }
     }
     if mark is .OpenBrace { scan.depth += 1 }
@@ -159,33 +182,118 @@ priv fn BloodScan.step(mut scan: BloodScan, mut index: Index, word: str, mark: M
 
 priv fn BloodScan.tokenize(mut scan: BloodScan, text: str) -> Vec<Token> {
     let tokens: Vec<Token> = []
-    let bytes: [u8] = text
     let at: u64 = 0
-    while at < bytes.len() {
-        let start = at
-        let byte = bytes[at]
-        at += 1
-        if std.text.matches_at(text, start, "\"\"\"") {
-            scan.in_block = !scan.in_block
-            at = start + 3
-        } else if scan.in_block || byte == ' ' || byte == '\t' {
-        } else if std.text.matches_at(text, start, "//") {
-            break
-        } else if byte == '"' || byte == '\'' {
-            let raw = start > 0 && bytes[start - 1] == 'r'
-            while at < bytes.len() && bytes[at] != byte { at += if bytes[at] == '\\' && !raw { 2 } else { 1 } }
-            let end = std.num.min(at, bytes.len())
-            if byte == '"' && end < bytes.len() { tokens.push(Token { mark: .Title, span: Span { start: start + 1, end } }) }
-            at = std.num.min(end + 1, bytes.len())
-        } else if is_name_byte(byte) {
-            while at < bytes.len() && is_name_byte(bytes[at]) { at += 1 }
-            if !std.text.is_ascii_digit(byte) { tokens.push(Token { mark: .Name, span: Span { start, end: at } }) }
-        } else {
-            tokens.push(Token { mark: mark_of(byte), span: Span { start, end: at } })
+    while at < text.len() {
+        let inside: Option<Quote> = if scan.quotes.is_empty() { .None } else { .Some(scan.quotes[scan.quotes.len() - 1]) }
+        let token = match inside {
+            .None => scan.read_code(text, mut at),
+            .Some(.Hole(braces)) => scan.read_hole(text, mut at, braces),
+            .Some(.Raw(hashes)) => scan.read_raw(text, mut at, hashes),
+            .Some(quote) => scan.read_text(text, mut at, quote),
         }
+        if token is .Some(token) { tokens.push(token) }
     }
     tokens
 }
+
+priv fn BloodScan.read_code(mut scan: BloodScan, text: str, mut at: u64) -> Option<Token> {
+    let start = at
+    let byte = text.byte(at)
+    at += 1
+    if byte == ' ' || byte == '\t' { return .None }
+    if is_name_byte(byte) {
+        at = name_end(text, at)
+        return if std.text.is_ascii_digit(byte) { .None } else { scan.read_name(text, start, mut at) }
+    }
+    if std.text.matches_at(text, start, "//") {
+        at = text.len()
+        return .None
+    }
+    if byte == '"' {
+        let block = std.text.matches_at(text, start, "\"\"\"")
+        if block { at += 2 }
+        scan.quotes.push(if block { .Block } else { .Text { from: at, holes: true } })
+        return .None
+    }
+    if byte == '\'' {
+        let inner = std.num.min(if std.text.matches_at(text, at, "\\") { at + 2 } else { at + 1 }, text.len())
+        let end = std.text.find_byte_in(text, inner, text.len(), '\'')
+        if end < text.len() { at = end + 1 }
+        return .None
+    }
+    .Some(Token { mark: mark_of(byte), span: Span { start, end: at } })
+}
+
+priv fn BloodScan.read_name(mut scan: BloodScan, text: str, first: u64, mut at: u64) -> Option<Token> {
+    let start = first
+    if at == start + 1 && text.byte(start) == 'r' {
+        let quote = text.skip_bytes(at) { byte => byte == '#' }
+        let hashes = quote - at
+        if std.text.matches_at(text, quote, "\"") {
+            at = quote + 1
+            scan.quotes.push(.Raw(hashes))
+            return .None
+        }
+        if hashes == 1 && quote < text.len() && is_name_byte(text.byte(quote)) {
+            start = quote
+            at = name_end(text, start)
+        }
+    } else if at == start + 1 && (text.byte(start) == 'b' || text.byte(start) == 'c') && std.text.matches_at(text, at, "\"") {
+        at += 1
+        scan.quotes.push(.Text { from: at, holes: false })
+        return .None
+    }
+    .Some(Token { mark: .Name, span: Span { start, end: at } })
+}
+
+priv fn BloodScan.read_hole(mut scan: BloodScan, text: str, mut at: u64, braces: u64) -> Option<Token> {
+    let hole = scan.quotes.len() - 1
+    let token = scan.read_code(text, mut at) ?? return .None
+    match token.mark {
+        .OpenBrace => { scan.quotes[hole] = .Hole(braces + 1) },
+        .CloseBrace if braces == 0 => scan.quotes.truncate(hole),
+        .CloseBrace => { scan.quotes[hole] = .Hole(braces - 1) },
+        _ => return .Some(token),
+    }
+    .None
+}
+
+priv fn BloodScan.read_raw(mut scan: BloodScan, text: str, mut at: u64, hashes: u64) -> Option<Token> {
+    let close = "\"${"#".repeat(hashes)}"
+    let found = (try text.find_from(close, at)).ok()
+    at = if found is .Some(end) { end + close.len() } else { text.len() }
+    if found is .Some(_) { scan.quotes.truncate(scan.quotes.len() - 1) }
+    .None
+}
+
+priv fn BloodScan.read_text(mut scan: BloodScan, text: str, mut at: u64, quote: Quote) -> Option<Token> {
+    let close = if quote is .Block { "\"\"\"" } else { "\"" }
+    let holes = !(quote is .Text { holes: false, .. })
+    while at < text.len() {
+        let start = at
+        at += 1
+        if text.byte(start) == '\\' || holes && std.text.matches_at(text, start, "$$$$") {
+            at = std.num.min(at + 1, text.len())
+        } else if holes && std.text.matches_at(text, start, "$${") {
+            at += 1
+            scan.quotes.push(.Hole(0))
+            return .None
+        } else if holes && text.byte(start) == '$' && at < text.len() && is_name_start(text.byte(at)) {
+            let name = at
+            at = name_end(text, name)
+            return .Some(Token { mark: .Name, span: Span { start: name, end: at } })
+        } else if std.text.matches_at(text, start, close) {
+            at = start + close.len()
+            scan.quotes.truncate(scan.quotes.len() - 1)
+            return if quote is .Text { from, .. } { .Some(Token { mark: .Title, span: Span { start: from, end: start } }) } else { .None }
+        }
+    }
+    .None
+}
+
+priv fn name_end(text: str, from: u64) -> u64 { text.skip_bytes(from) { byte => is_name_byte(byte) } }
+
+priv fn is_name_start(byte: u8) -> bool { is_name_byte(byte) && !std.text.is_ascii_digit(byte) }
 
 priv fn mark_of(byte: u8) -> Mark {
     match byte {
@@ -193,6 +301,8 @@ priv fn mark_of(byte: u8) -> Mark {
         '@' => .At,
         '(' => .OpenParen,
         ')' => .CloseParen,
+        '<' => .OpenAngle,
+        '>' => .CloseAngle,
         '{' => .OpenBrace,
         '}' => .CloseBrace,
         ';' => .Semicolon,
@@ -204,10 +314,10 @@ priv fn is_name_byte(byte: u8) -> bool { byte == '_' || std.text.is_ascii_alnum(
 
 priv fn is_keyword(word: str) -> bool {
     match word {
-        "as" | "fn" | "if" | "in" | "is" | "for" | "let" | "mut" | "pub" | "try" | "else" | "enum" | "fail" | "fork" | "from" |
-        "impl" | "loop" | "move" | "priv" | "test" | "true" | "type" | "view" | "break" | "catch" | "const" | "defer" |
-        "fails" | "false" | "layer" | "match" | "needs" | "scope" | "trait" | "where" | "while" | "assert" | "bundle" |
-        "extern" | "linear" | "return" | "struct" | "ensures" | "provide" | "service" | "continue" | "errdefer" |
+        "_" | "as" | "fn" | "if" | "in" | "is" | "for" | "let" | "mut" | "pub" | "try" | "else" | "enum" | "fail" | "fork" | "from" |
+        "impl" | "loop" | "move" | "priv" | "self" | "Self" | "test" | "true" | "type" | "view" | "break" | "catch" | "const" | "defer" |
+        "fails" | "false" | "layer" | "match" | "needs" | "recur" | "scope" | "trait" | "where" | "while" | "assert" | "bundle" |
+        "extern" | "linear" | "region" | "return" | "struct" | "ensures" | "provide" | "service" | "continue" | "errdefer" |
         "requires" | "namespace" | "shareable" => true,
         _ => false,
     }

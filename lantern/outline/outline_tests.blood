@@ -84,6 +84,64 @@ test "strings, comments and text blocks only look like code" {
     assert rows(index, "ref:target")? == "7 8" && rows(index, "ref:let")? == ""
 }
 
+test "names in the holes of a string are code, and its braces are not" {
+    let source = r##"
+fn show(x: str) -> str { "${x.replace("{", "(")} and $lamp but not $$bell" }
+fn pick(on: bool) -> str { "a ${if on { "fn no" } else { "}" }} ${lamp('"', '\'')}" }
+fn raw() -> str { r"\" }
+const TEXT: str = r#"say "bell" {
+fn bell() {"#
+fn bytes() -> [u8; 9] { b"${bell(}" }
+fn page() -> str {
+    """
+    { "bell" ${lamp("}")}
+    """
+}
+fn long() -> str { "bell {
+    fn bell() {" }
+fn last(r#type: u64) {}
+"##
+    assert outline([("a.blood", source.clone())])? == """
+        2-2 fn show
+        3-3 fn pick
+        4-4 fn raw
+        5-5 const TEXT
+        7-7 fn bytes
+        8-12 fn page
+        13-14 fn long
+        15-15 fn last
+        """
+    let index = index_of([("a.blood", source.clone())])?
+    assert rows(index, "ref:lamp")? == "0 1 7" && rows(index, "symbol:bell")? == "" && rows(index, "ref:r OR ref:b OR ref:type")? == ""
+}
+
+test "every form of a declaration is found" {
+    let source = """
+        @inline pub fn first() {}
+        @cli.Command(about: "a (b", short: "c") struct Second { x: u64 }
+        impl<T: Draw> Draw for Vec<T> { fn draw() -> u64 }
+        trait Third {
+            fn a() -> u64
+            fn b(f: (u64) -> u64 fails E) -> u64 fails E
+        }
+        fn fourth(f: (u64) -> () fails E) fails E {
+            f(1)?
+        }
+        @inline
+        fn fifth() {}
+        """
+    assert outline([("a.blood", source)])? == """
+        1-1 fn first
+        2-2 struct Second
+        3-3 impl Draw
+        4-7 trait Third
+        5-5 fn Third.a
+        6-6 fn Third.b
+        8-10 fn fourth
+        12-12 fn fifth
+        """
+}
+
 test "an unfinished declaration does not swallow the next one or the next file" {
     let files = [("a.blood", "pub fn pending(x: u64)\nfn done() {}\nfn open() {\n    ok()"), ("b.blood", "fn Buffer.size() -> u64 { 7 }")]
     assert outline(files)? == "1-1 fn pending\n2-2 fn done\n3-4 fn open\n1-1 fn Buffer.size"
