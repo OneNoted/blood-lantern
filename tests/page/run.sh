@@ -8,6 +8,7 @@ trap 'rm -r "$folder"' EXIT
 cd "$folder"
 
 mkdir tree
+: > tree/blank.txt
 printf '# Junction\n\n## Repairs\nA green lamp\n</script><img src=x>' > tree/manual.md
 seq -f 'rail lamp stop %g' 1 201 > tree/route.txt
 printf 'pub fn lamp() { light() }\nfn door() { lamp() }\n' > tree/doors.blood

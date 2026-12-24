@@ -102,8 +102,10 @@ const answers = {
   best({path}) { return engine.hits({groups: [path], limit: 1}).hits[0] },
 
   look({path, line, from, count, asked}) {
+    const rows = engine.text(path, from, count)
+    if (!rows.length) return {rows, marks: [], trace: null, names: []}
     return {
-      rows: engine.text(path, from, count),
+      rows,
       marks: asked ? engine.hits({groups: [path], limit: 2_000}).hits.map(({line, spans}) => [line, spans]) : [],
       ...answers.judge({path, line, asked}),
     }

@@ -67,7 +67,7 @@ export class Pane {
     this.#marks = new Map(seen.marks)
     this.#first = from
     this.#last = from + seen.rows.length - 1
-    get("lines").replaceChildren(...seen.rows.map(row => this.#row(row)))
+    get("lines").replaceChildren(...seen.rows.length ? seen.rows.map(row => this.#row(row)) : [element("p", "", "This file is empty.")])
     this.#choose(line, seen)
     const row = get("lines").querySelector(".on")
     if (row) get("lines").scrollTop = row.offsetTop - Math.min(100, get("lines").clientHeight * 0.3)

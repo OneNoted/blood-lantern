@@ -208,7 +208,7 @@ class SourceView {
   }
 
   #showNames() {
-    const {distinct, names} = this.engine.links(this.file.path, this.line)
+    const {distinct, names} = this.file.lines ? this.engine.links(this.file.path, this.line) : {distinct: 0, names: []}
     const select = get("symbol-name")
     this.names = names
     get("symbol-tools").hidden = !names.length
