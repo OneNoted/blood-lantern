@@ -1,84 +1,80 @@
-# Search language and ranking
+# Queries
 
-## Expressions
+Every page here uses files from this repository. After a [build](../README.md#install), run the commands in its root with `export PATH="$PWD/build:$PATH"`.
 
-```sh
-build/lantern plan '("signal box" OR lamp) NOT line:3'
-build/lantern search --explain '("signal box" OR lamp) NOT line:3' examples/platform.txt
-build/lantern count 'key ext:txt' examples/platform.txt
+```
+$ lantern search 'lamp OR "signal box"' examples/yard -n 3
+examples/yard/handbook.md:10:4  4128  ## [Signal box]
+examples/yard/handbook.md:7:10  3058  The blue [lamp] marks the east loop. A yellow [lamp] marks the west loop.
+examples/yard/handbook.md:12:5  3045  The [signal box] sits behind the footbridge.
+3 of 7 matching lines, --skip 3 shows more
 ```
 
-Each nonempty tokenized line is a separate document. A result always refers to that line in the original file. Across files, earlier arguments take precedence when scores tie. Within one file, earlier lines win ties.
+Lantern looks at one line at a time. A result is a line, with its path, line, column and [score](results.md#scores). Everything a query asks for has to be on that line.
 
-| Form | Meaning |
+## Words
+
+| Query | Finds |
 | --- | --- |
-| `key` | Word in the line |
-| `"brass key"` | Consecutive words in order |
-| `signal-box` | One bare argument containing two words, equivalent to `"signal box"` |
-| `sig*` or `prefix:sig` | Any word beginning with `sig` |
-| `lamp NEAR/3 door` | At most three intervening words, either order |
-| `lamp BEFORE/0 door` | Lamp immediately followed by door |
-| `x y` or `x AND y` | Both expressions on the same line |
-| `x OR y` | Either or both expressions |
-| `NOT x` | All searchable lines except x |
-| `(x OR y) z` | Evaluate the group first |
-| `*` | All searchable lines |
-| `path:"east hall/"` | Case-sensitive substring of the stored label |
-| `project:"east hall"` | Exact case-sensitive first directory of the stored label |
-| `project:.` | Files in the root of a scanned tree |
-| `ext:md` | Filename ends with `.md`, ignoring case |
-| `line:2..5` | Original line number between 2 and 5 inclusive |
-| `line:3` | Original line 3 in each file |
-| `text:"NOT"` | Literal word, including an operator name |
+| `lamp` | The word, in capitals or not |
+| `"signal box"` | These words in this order |
+| `signal-box` | The same. Punctuation separates words |
+| `sig*` | Every word that begins with `sig` |
+| `lamp NEAR/3 door` | At most three words between them, in either order |
+| `lamp BEFORE/0 door` | `door` right after `lamp` |
+| `*` | Every line that has a word |
 
-See [source and release queries](structure.md) for `def`, `ref`, `symbol`, `scope`, `kind`, `access`, `heading`, `section` and `version`.
+A word is a run of letters and digits. Everything else in ASCII ends it, so `signal_box` is two words and `parseInt` is one. Characters outside ASCII belong to the word, also punctuation such as `“`. Capitals are ignored in every alphabet, accents are not. `lantern terms` shows how a text is cut:
 
-Operators are uppercase. Proximity binds first, then `NOT`, then `AND`, then `OR`. Lowercase `and` is an ordinary word. Inside quotes, escape a quote or backslash with a backslash. Quote path values that contain colons, parentheses or spaces. A field takes one bare or quoted value. To require two path fragments, write two filters. Use `--` before a query beginning with a double dash.
-
-The tokenizer keeps runs of ASCII letters, digits and non-ASCII bytes together. ASCII punctuation and whitespace split a run. It lowercases each token using Unicode case mapping, without accent removal, normalization, stemming or language-specific segmentation. For example, `Å` and `å` match but `a` is a different term. Non-ASCII punctuation stays within a run. Use `terms` to inspect exact boundaries.
-
-A query accepts at most 1024 bytes, 160 lexical tokens, 96 evaluation operations and 32 distinct clauses. Each phrase may contain up to 32 words. Parentheses and prefix negations share a depth limit of 16. An error gives a one-based byte offset. At end of input this is one more than the query length.
-
-## Word completion and distance
-
-```sh
-build/lantern suggest --limit 3 '' examples/platform.txt
-build/lantern suggest --json ke examples/platform.txt
-build/lantern search --explain '"signal box" BEFORE/4 lamp' examples/platform.txt
-build/lantern search 'lamp NEAR/5 sig*' examples/platform.txt
+```
+$ lantern terms 'Signal_box 14'
+0..6  signal
+7..10  box
+11..13  14
 ```
 
-`suggest` accepts a single prefix or `*` for all terms. A binary search locates the first candidate in the sorted vocabulary. Completions favor terms on more distinct lines, then terms with more total occurrences. Ties use ascending UTF-8 byte order. The report gives the complete number of candidates and up to `--limit` entries, default 10. JSON entries contain `word`, `lines` and `uses`.
+`lantern suggest sig examples/yard` lists the words that begin with some letters, the most common first.
 
-For a search use a single word of at least two Unicode characters followed by one star. Do not include punctuation that would split the word. Inside quotes a star acts like ordinary punctuation. Search expands up to 128 distinct words for each prefix. All the expansions share a single score, using the number of matching lines and the combined occurrence count. Suggestions accept shorter prefixes and have no expansion cap.
+The two sides of `NEAR` and `BEFORE` are a word, a phrase or a prefix, and the gap is at most 64. For three words, combine two pairs: `a NEAR/1 b AND b BEFORE/2 c`.
 
-A proximity operand may be a word, a phrase or a prefix. Both must fit on one line and occupy disjoint tokens. The gap counts words between complete operands, ignoring punctuation. Use `NEAR/N` for either order and `BEFORE/N` to require the left operand first. A gap of 0 requires adjacent spans. Gaps above 64 are rejected. Quote the uppercase operator names to search for them as words.
+## Together
 
-For each valid start, Lantern keeps the shortest matching window. In `lamp lamp lamp`, the pair `lamp NEAR/2 lamp` has two windows. They can share a word with each other. A single occurrence can never satisfy both sides of one window. This rule allows a pair of cursors to advance through the two sorted lists without generating all possible combinations.
+| Query | Finds |
+| --- | --- |
+| `lamp door` or `lamp AND door` | Lines with both |
+| `lamp OR door` | Lines with one of them, or both |
+| `lamp NOT night` | Lines with the first and without the second |
+| `(lamp OR door) blue` | Parentheses first |
 
-Use `a NEAR/1 b AND b BEFORE/2 c` to combine pairs. The two pairs may match different occurrences of `b`. Chained proximity operators and grouped operands are rejected. `NOT a NEAR/0 b` excludes the whole pair.
+`AND`, `OR`, `NOT`, `NEAR` and `BEFORE` are written in capitals. In small letters they are words like any other, and so is `"NOT"` in quotes. `NEAR` binds first, then `NOT`, `AND` and `OR`. `lantern plan` shows how a query was read:
 
-## Scores
-
-Run a search with `--explain` to see the normalized plan and one row per contributing clause. A word, phrase, prefix, proximity or symbol clause contributes when its branch succeeds in positive position. Equivalent clauses share one contribution. Negating twice restores a positive clause. Pure filters give zero points. If only filters match, results follow the original order.
-
-Let N be the number of searchable lines, W the number of words, L the length of one line in words and D the number of lines containing this clause. TF counts overlapping occurrences of the word or phrase in that line. Filters never alter these collection statistics.
-
-1. Compute the binary logarithm of `(2N + 2) / (2D + 1)`. Lantern uses a fixed-point value with 30 fractional bits and ten successive squarings. Take the integer part in units of 1/1024, with a minimum of 1. This gives IDF.
-2. Compute the BM25 term factor `22 × TF × W / ((10 × TF + 3) × W + 9 × L × N)`. The saturation parameter is 1.2 and length normalization is 0.75.
-3. Multiply the factor by IDF and the phrase boost. A single word or prefix has a boost of 1. A proximity pair gets 1.25. Each additional word adds a quarter up to 1.75. An exact `def` match gets a boost of 2. Both `ref` and `symbol` use 1 regardless of the number of words in the identifier.
-4. Round each contribution to the nearest positive integer with halves rounded up. Sum the contributions.
-
-The highest contribution determines the highlighted span, using the earliest byte position in a tie. A 144-byte excerpt includes the first occurrence of that clause whenever it fits. Longer matches show their beginning. Both edges respect UTF-8 boundaries. The heap retains only the best requested hits. The full match count remains available even when only one result is displayed.
-
-## Machine-readable results
-
-```sh
-build/lantern search --json --limit 2 --explain '"signal box" OR lamp' examples/platform.txt
+```
+$ lantern plan 'lamp (door OR box) NOT night'
+((text="lamp" AND (text="door" OR text="box")) AND NOT text="night")
 ```
 
-The report contains `total` and a ranked `hits` array. Each hit has `path`, one-based `line`, integer `score`, `snippet` and original line length in `bytes`. `offset` is the zero-based start of the snippet. `start` and `end` are zero-based, half-open byte offsets into the original line. A filter-only hit has both offsets at zero. Convert to byte coordinates within the snippet by subtracting `offset` and clipping at the snippet's byte length.
+## Where the line is
 
-The `origin` of the line is a byte offset from the beginning of the file. See [context and highlights](results.md#inspect-the-surrounding-text) for the optional `context` and `spans` arrays. Use [pagination](results.md#page-through-the-ranking) to continue beyond the top results and [line traces](results.md#explain-a-specific-line) to diagnose one missing hit.
+| Query | Finds lines |
+| --- | --- |
+| `path:releases` | with this text in their path, in this spelling |
+| `project:docs` | in this top-level folder. `project:.` is files outside any |
+| `ext:md` | in files with this extension |
+| `line:3` or `line:2..8` | with this number |
 
-A structured result includes its enclosing `scope` and may include `fenced: true`. With `--explain` the report also includes `lines`, `tokens` and `plan`. A hit includes its token `length` and `proof` array. The `boost` field is expressed in quarters. A proximity contribution carries its first operand in `value`, the second in `right` and the maximum gap in `distance`. `NEAR` orders the operands lexically to merge equivalent clauses. Text mode replaces control bytes with spaces. JSON preserves their values through escaping. A successful empty query result still emits a report and exits with status 1. The `count` command prints one number and exits with status 0 even for zero matches.
+Quotes hold a value together: `path:"east hall/"`.
+
+For names in Blood code (`def:`, `ref:`, `symbol:`, `scope:`, `kind:`, `access:`) and for headings, sections and versions in Markdown (`heading:`, `section:`, `version:`), see [Code and Markdown](code.md).
+
+## Mistakes and limits
+
+A query that cannot be read is shown with the place:
+
+```
+$ lantern search 'lamp OR' examples
+lantern: expected a word, phrase or group
+  lamp OR
+         ^
+```
+
+A query has at most 1,024 bytes and 16 levels of parentheses. The program exits with 0 when it found something, 1 when it found nothing and 2 after a mistake.
