@@ -1,0 +1,105 @@
+namespace lantern
+
+pub enum Library {
+    Loaded { packs: Vec<Index> }
+    Stored { snapshot: Snapshot }
+}
+
+pub fn Library.open(move bytes: Vec<u8>) -> Library fails { Error } {
+    let snapshot = Snapshot.open(move bytes)?
+    if snapshot.packs.len() == 1 { .Loaded([snapshot.index(0)?]) } else { .Stored(snapshot) }
+}
+
+pub fn Library.of(move sources: Vec<Source>) -> Library fails { Error } {
+    let packs: Vec<Index> = [Index {}]
+    let totals = Totals.default()
+    for source in move sources {
+        let more = measure_source(source.path, source.text)?
+        totals = totals.plus(more)
+        totals.check("a search", LIBRARY_LIMIT)?
+        if packs.any({ pack => pack.find_source(source.path) is .Some(_) }) { fail .Repeated(source.path) }
+        if !packs[packs.len() - 1].totals.plus(more).fits(PACK_LIMIT) { packs.push(Index {}) }
+        let last = packs.len() - 1
+        packs[last].add(move source)?
+    }
+    .Loaded(packs)
+}
+
+pub fn Library.load(move library: Library) -> Library fails { Error } {
+    match move library {
+        .Loaded(packs) => .Loaded(packs),
+        .Stored(snapshot) => .Loaded([snapshot.index(number)? for number in 0..snapshot.packs.len()]),
+    }
+}
+
+pub fn Library.len(library: Library) -> u64 {
+    match library {
+        .Loaded(packs) => packs.len(),
+        .Stored(snapshot) => snapshot.packs.len(),
+    }
+}
+
+pub fn Library.with_pack<R>(library: Library, number: u64, visit: (Index) -> R fails E) -> R fails { Error, E } {
+    match library {
+        .Loaded(packs) => visit(packs[number])?,
+        .Stored(snapshot) => {
+            let index = snapshot.index(number)?
+            visit(index)?
+        },
+    }
+}
+
+pub fn Library.totals(library: Library) -> Totals {
+    match library {
+        .Stored(snapshot) => snapshot.totals,
+        .Loaded(packs) => {
+            let totals = Totals.default()
+            for pack in packs { totals = totals.plus(pack.totals) }
+            totals
+        },
+    }
+}
+
+@derive(std.Json)
+pub struct SourceReport { pub path: str, pub bytes: u64, pub rows: u64, pub lines: u64, pub words: u64 }
+
+pub fn Library.sources(library: Library) -> Vec<SourceReport> fails { Error } {
+    let reports: Vec<SourceReport> = []
+    for number in 0..library.len() { library.with_pack(number) { index => index.list_sources(mut reports) }? }
+    reports
+}
+
+priv fn Index.list_sources(index: Index, mut reports: Vec<SourceReport>) {
+    let first = reports.len()
+    for source in index.sources {
+        reports.push(SourceReport { path: source.path.clone(), bytes: source.text.len(), rows: source.text.lines_views().len(), lines: 0, words: 0 })
+    }
+    for line in index.lines {
+        reports[first + line.file].lines += 1
+        reports[first + line.file].words += line.words
+    }
+}
+
+pub fn Library.text_rows(library: Library, path: str, from: u64, count: u64) -> Vec<TextRow> fails { Error } {
+    let rows: Vec<TextRow> = []
+    let number = library.find_source(path)?
+    library.with_pack(number) { index => index.read_rows(path, from, count, mut rows) }?
+    rows
+}
+
+priv fn Index.read_rows(index: Index, path: str, from: u64, count: u64, mut rows: Vec<TextRow>) {
+    let file = index.find_source(path) ?? return
+    let text: view str = index.sources[file].text
+    let cursor = TextCursor {}
+    while rows.len() < count && next_line(text, mut cursor) is .Some(line) {
+        if line.number >= from { rows.push(TextRow.new(text, line, line.size)) }
+    }
+}
+
+pub fn Library.find_source(library: Library, path: str) -> u64 fails { Error } {
+    for number in 0..library.len() {
+        let file = library.with_pack(number) { index => index.find_source(path) }?
+        if file is .Some(_) { return number }
+    }
+    fail .Missing(path.clone())
+}

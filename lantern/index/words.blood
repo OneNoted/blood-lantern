@@ -1,0 +1,45 @@
+namespace lantern
+
+pub struct Word { pub key: str, pub span: Span }
+
+pub fn split_words(text: str) -> Vec<Word> {
+    let words: Vec<Word> = []
+    let at: u64 = 0
+    while next_word(text, mut at) is .Some(span) {
+        words.push(Word { key: std.text.lower(text[span.start..span.end]), span })
+    }
+    words
+}
+
+priv fn next_word(text: str, mut at: u64) -> Option<Span> {
+    let bytes: [u8] = text
+    while at < bytes.len() && !in_word(bytes[at]) { at += 1 }
+    let start = at
+    while at < bytes.len() && in_word(bytes[at]) { at += 1 }
+    if at > start { .Some(Span { start, end: at }) } else { .None }
+}
+
+priv fn count_words(text: str) -> u64 {
+    let count: u64 = 0
+    let at: u64 = 0
+    while next_word(text, mut at) is .Some(_) { count += 1 }
+    count
+}
+
+priv fn in_word(byte: u8) -> bool { byte >= 128 || std.text.is_ascii_alnum(byte) }
+
+@derive(Copy)
+struct TextLine { number: u64, origin: u64, size: u64 }
+
+@derive(Copy)
+priv struct TextCursor { at: u64 = 0, number: u64 = 0 }
+
+priv fn next_line(text: str, mut cursor: TextCursor) -> Option<TextLine> {
+    let origin = cursor.at
+    if origin >= text.len() { return .None }
+    let end = std.text.find_byte_in(text, origin, text.len(), '\n')
+    cursor.at = end + 1
+    cursor.number += 1
+    let size = if end > origin && text.byte(end - 1) == '\r' { end - origin - 1 } else { end - origin }
+    .Some(TextLine { number: cursor.number, origin, size })
+}

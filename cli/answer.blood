@@ -1,0 +1,161 @@
+namespace lantern.cli
+
+fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { BadQuery, Fault, lantern.Error, std.sys.IoError } {
+    match command {
+        .Search { query, input, listing, skip, context, explain } => {
+            let page = lantern.Page { skip, limit: listing.limit, context }
+            let results = open_library(input)?.search(read_query(query)?, page)?
+            if listing.json { print_json(results)? } else { print_results(results, explain, paint_for_output())? }
+            found(results.total)
+        },
+        .Count { query, input } => {
+            let count = open_library(input)?.find(read_query(query)?)?.hits.len()
+            print("$count\n")?
+            0
+        },
+        .Facets { field, query, input, listing } => {
+            let library = open_library(input)?
+            let facets = library.facets(library.find(read_query(query)?)?.hits, field, listing.limit)?
+            if listing.json { print_json(facets)? } else { print(show_facets(facets))? }
+            0
+        },
+        .Why { query, place, input, json } => {
+            let library = open_library_at(input, place)?
+            let trace = library.trace(library.find(read_query(query)?)?, place.path, place.line)?
+            if json { print_json(trace)? } else { print(show_trace(trace, paint_for_output()))? }
+            0
+        },
+        .Concord { phrase, input, listing } => {
+            let uses = open_library(input)?.concord(phrase, listing.limit)?
+            if listing.json { print_json(uses)? } else { print(show_concordance(uses, paint_for_output()))? }
+            found(uses.total)
+        },
+        .Suggest { prefix, input, listing } => {
+            let words = open_library(input)?.suggest(prefix, listing.limit)?
+            if listing.json { print_json(words)? } else { print(show_suggestions(words))? }
+            found(words.total)
+        },
+        .Outline { input, json } => {
+            let entries = open_library(input)?.outline()?
+            if json { print_json(entries)? } else { print(show_outline(entries))? }
+            0
+        },
+        .Links { place, input, json } => {
+            let links = open_library_at(input, place)?.links(place.path, place.line)?
+            if json { print_json(links)? } else { print(show_links(links))? }
+            0
+        },
+        .Session { input, listing, context, explain } => hold_session(open_library(input)?, listing, context, explain)?,
+        .Build { output, input, selection, dry_run } => {
+            if std.sys.Fs.exists(output)? { fail .Exists(output.clone()) }
+            let entries = selection.entries(input)?
+            let bytes = lantern.Snapshot.encode(entries, lantern.PACK_TARGET)?
+            if !dry_run { std.sys.Fs.write_atomic(output, bytes)? }
+            print("${if dry_run { "would write" } else { "wrote" }} $output: ${show_totals(lantern.totals_of(entries))}, ${bytes.len()} bytes with the index\n")?
+            0
+        },
+        .Update { snapshot, paths, drop, stdin, prune, selection, dry_run } => {
+            update(snapshot, Edits { paths: paths.clone(), drop: drop.clone(), stdin: stdin.clone(), prune, selection: selection.clone() }, dry_run)?
+        },
+        .Changes { before, after, query, project, listing } => {
+            let old = open_snapshot(before)?
+            let new = open_snapshot(after)?
+            if query is .Some(query) {
+                let changes = lantern.compare_lines(old, new, read_query(query)?, project, listing.limit)?
+                if listing.json { print_json(changes)? } else { print(show_line_changes(changes, paint_for_output()))? }
+            } else {
+                let changes = lantern.compare_files(old, new, project, listing.limit)?
+                if listing.json { print_json(changes)? } else { print(show_file_changes(changes))? }
+            }
+            0
+        },
+        .Sources { input, json } => {
+            let sources = open_library(input)?.sources()?
+            if json { print_json(sources)? } else { print(show_sources(sources))? }
+            0
+        },
+        .Show { snapshot, path } => {
+            let text = open_snapshot(snapshot)?.text(path)?
+            if std.sys.Stdio.is_tty(1) && printable(text) != text.replace("\n", " ").replace("\t", " ").replace("\r", " ") {
+                fail .Usage("$path contains control characters, send the output to a file")
+            }
+            print(text)?
+            0
+        },
+        .Verify(snapshot) => {
+            let checked = open_snapshot(snapshot)?
+            for entry in checked.entries()? { entry.verify()? }
+            print("$snapshot is sound: ${show_totals(checked.totals)}\n")?
+            0
+        },
+        .Export { output, input, title, query, group } => {
+            if std.sys.Fs.exists(output)? { fail .Exists(output.clone()) }
+            if query is .Some(query) { let _ = read_query(query)? }
+            let bytes = snapshot_bytes(input)?
+            let page = lantern.reader.write_page(lantern.reader.Settings { title: title.clone(), query: query.clone() ?? "", group: group.name() }, bytes)
+            std.sys.Fs.write_atomic(output, page)?
+            print("wrote $output, ${page.len()} bytes\n")?
+            0
+        },
+        .Plan(query) => {
+            print("${printable(read_query(query)?.plan())}\n")?
+            0
+        },
+        .Terms(text) => {
+            for word in lantern.split_words(text) { print("${word.span.start}..${word.span.end}  ${printable(word.key)}\n")? }
+            0
+        },
+    }
+}
+
+priv fn found(total: u64) -> u8 { if total == 0 { 1 } else { 0 } }
+
+struct BadQuery { message: str }
+
+fn read_query(text: str) -> lantern.Query fails { BadQuery } {
+    try { lantern.Query.parse(text)? } catch {
+        lantern.Error.Query { at, reason } => {
+            let before = std.text.str_width(printable(text[..text.floor_char_boundary(at)]))
+            fail BadQuery { message: "$reason\n  ${printable(text)}\n  ${" ".repeat(before)}^" }
+        },
+        error => fail BadQuery { message: error.message() },
+    }
+}
+
+priv fn print(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(text)? }
+
+priv fn print_json<T: std.Json>(value: T) needs { std.sys.Stdio } fails { std.sys.IoError } { print("${std.json.encode(value)}\n")? }
+
+@derive(std.Json)
+priv struct Refusal { error: str }
+
+priv fn refuse(error: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    print_json(Refusal { error: error.clone() })?
+    2
+}
+
+priv fn hold_session(library: lantern.Library, listing: Listing, context: u64, explain: bool) -> u8
+    needs { std.sys.Env, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
+    let loaded = library.clone().load()?
+    let reader = std.io.StdinLineReader.new(std.io.Options.default())
+    let prompt = !listing.json && std.sys.Stdio.is_tty(0)
+    let page = lantern.Page { skip: 0, limit: listing.limit, context }
+    let code: u8 = 0
+    loop {
+        if prompt { print("> ")? }
+        let line = try { reader.next_line()? } catch {
+            std.Malformed { .. } | std.io.TooLong { .. } => return complain("a query is one line of UTF-8 text"),
+            error => fail error,
+        }
+        let .Some(text) = line else { return code }
+        if text == ":quit" { return code }
+        let results: Result<lantern.Results, str> = try { .Ok(loaded.search(read_query(text)?, page)?) } catch {
+            BadQuery { message } => .Err(message),
+            error => .Err(error.message()),
+        }
+        match results {
+            .Ok(results) => if listing.json { print_json(results)? } else { print_results(results, explain, paint_for_output())? },
+            .Err(error) => { code = if listing.json { refuse(error)? } else { complain(error) } },
+        }
+    }
+}

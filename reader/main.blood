@@ -1,0 +1,32 @@
+namespace lantern.reader
+
+priv const POLICY: str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src data:; base-uri 'none'; form-action 'none'"
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        let page = assemble()?
+        push_data(mut page, "engine", std.sys.Fs.read("build/lantern.wasm")?)
+        std.sys.Fs.write_atomic("reader/template.blood", "namespace lantern.reader\n\nconst TEMPLATE: str = \"${pack(page)}\"\n")?
+        std.sys.Stdio.write_out("wrote reader/template.blood for a page of ${page.len()} bytes\n")?
+        0
+    } catch {
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln("$path: ${kind.message()}")
+            1
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("a file in web/ is not UTF-8 text")
+            1
+        },
+    }
+}
+
+fn assemble() -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let page = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"$POLICY\">\n"
+    page.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Lantern</title><style>\n")
+    for name in ["style.css", "results.css"] { page.push(std.sys.Fs.read_text("web/$name")?) }
+    page.push("</style></head><body>\n${std.sys.Fs.read_text("web/layout.html")?}<script type=\"module\">\n")
+    for name in ["engine.js", "source.js", "results.js", "client.js"] { page.push(std.sys.Fs.read_text("web/$name")?) }
+    page.push("</script>\n")
+    std.bytes.of_str(page)
+}

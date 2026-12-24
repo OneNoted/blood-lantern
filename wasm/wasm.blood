@@ -1,0 +1,144 @@
+namespace lantern.wasm
+
+@derive(std.Json)
+@std.Json(tag: "ask", rename_all: "lowercase")
+pub enum Request {
+    Overview
+    Read { sources: Vec<lantern.Source> }
+    Search { query: str }
+    Groups { by: lantern.Facet }
+    Hits { by: lantern.Facet, groups: Option<Vec<str>>, order: Order, skip: u64, limit: u64 }
+    Trace { path: str, line: u64 }
+    Links { path: str, line: u64 }
+    Text { path: str, from: u64, count: u64 }
+}
+
+@derive(Copy, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Order { Score, Location }
+
+@derive(std.Json)
+pub struct Overview {
+    pub totals: lantern.Totals
+    pub files: Vec<File>
+    pub outline: Vec<lantern.OutlineEntry>
+    pub samples: Vec<str>
+}
+
+@derive(std.Json)
+pub struct File { pub path: str, pub lines: u64, pub words: u64, pub bytes: u64 }
+
+@derive(std.Json)
+pub struct Found { pub total: u64, pub plan: str }
+
+@derive(std.Json)
+pub struct Hits { pub total: u64, pub files: u64, pub hits: Vec<lantern.LineReport> }
+
+@derive(std.Json)
+pub struct Refusal { pub error: str, pub at: Option<u64> }
+
+pub struct Session {
+    library: lantern.Library
+    found: Option<lantern.Findings>
+    reply: str
+}
+
+pub fn Session.open(snapshot: [u8]) -> Session {
+    let session = Session { library: .Loaded([]), found: .None, reply: "" }
+    try { session.library = lantern.Library.open(snapshot.to_vec())?.load()? } catch { error => { session.reply = refuse(error) } }
+    session
+}
+
+pub fn Session.answer(mut session: Session, request: [u8]) {
+    session.reply = try { session.reply_to(std.json.decode_bytes(request)?)? } catch {
+        std.json.Bad { at, .. } => std.json.encode(Refusal { error: "the request cannot be read at byte $at", at: .None }),
+        error => refuse(error),
+    }
+}
+
+priv fn refuse(error: lantern.Error) -> str {
+    match error {
+        .Query { at, reason } => std.json.encode(Refusal { error: reason.clone(), at: .Some(at) }),
+        _ => std.json.encode(Refusal { error: error.message(), at: .None }),
+    }
+}
+
+priv fn Session.reply_to(mut session: Session, request: Request) -> str fails { lantern.Error } {
+    match request {
+        .Overview => std.json.encode(session.overview()?),
+        .Read(sources) => {
+            session.library = lantern.Library.of(sources.clone())?
+            session.found = .None
+            std.json.encode(session.overview()?)
+        },
+        .Search(query) => {
+            let found = session.library.find(lantern.Query.parse(query)?)?
+            let reply = std.json.encode(Found { total: found.hits.len(), plan: found.query.plan() })
+            session.found = .Some(found)
+            reply
+        },
+        .Groups(by) => std.json.encode(session.library.facets(session.findings()?.hits, by, std.u64.MAX)?),
+        .Hits { by, groups, order, skip, limit } => std.json.encode(session.hits(by, groups, order, skip, limit)?),
+        .Trace { path, line } => std.json.encode(session.library.trace(session.findings()?, path, line)?),
+        .Links { path, line } => std.json.encode(session.library.links(path, line)?),
+        .Text { path, from, count } => std.json.encode(session.library.text_rows(path, from, count)?),
+    }
+}
+
+priv fn Session.findings(session: Session) -> view lantern.Findings fails { lantern.Error } {
+    if session.found is .Some(found) { found } else { fail lantern.Error.Query { at: 0, reason: "there is no query yet" } }
+}
+
+priv fn Session.overview(session: Session) -> Overview fails { lantern.Error } {
+    let files = [File { path: source.path.clone(), lines: source.rows, words: source.words, bytes: source.bytes } for source in session.library.sources()?]
+    let outline = session.library.outline()?
+    Overview { totals: session.library.totals(), files, samples: session.samples(outline)?, outline }
+}
+
+priv fn Session.samples(session: Session, outline: [lantern.OutlineEntry]) -> Vec<str> fails { lantern.Error } {
+    let words: Vec<str> = []
+    for item in session.library.suggest("", 500)?.words {
+        if words.len() < 2 && item.word.len() >= 4 && item.word.len() <= 18 { words.push(item.word.clone()) }
+    }
+    let samples = words.clone()
+    if words.len() == 2 { samples = [words[0].clone(), "${words[0]} OR ${words[1]}"] }
+    for kind in ["fn", "release"] {
+        let entry = outline.find_index { entry => entry.scope.kind == kind } ?? continue
+        samples.push(if kind == "fn" { "def:${outline[entry].scope.name}" } else { "version:${outline[entry].scope.version ?? ""}" })
+    }
+    samples.push("*")
+    samples
+}
+
+priv fn Session.hits(session: Session, by: lantern.Facet, groups: Option<Vec<str>>, order: Order, skip: u64, limit: u64) -> Hits fails { lantern.Error } {
+    let found = session.findings()?
+    let hits = found.hits.clone()
+    if groups is .Some(wanted) { hits = session.library.hits_with(hits, by, wanted)? }
+    if order is .Location { hits = lantern.in_source_order(hits) }
+    let results = session.library.results(found, hits, lantern.Page { skip, limit, context: 0 })?
+    Hits { total: hits.len(), files: session.library.count_files(hits)?, hits: results.hits }
+}
+
+@export("lantern_open")
+pub fn open(snapshot: [u8]) -> u64 { std.hot.box_new(Session.open(snapshot)) }
+
+@export("lantern_ask")
+pub fn ask(handle: u64, request: [u8]) -> u32 {
+    let .Some(session) = std.hot.try_box_take<Session>(handle) else { return 0 }
+    session.answer(request)
+    let size = session.reply.len().to_u32()
+    std.hot.box_put(handle, session)
+    size
+}
+
+@export("lantern_reply")
+pub fn reply(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(session) = std.hot.try_box_take<Session>(handle) else { return 0 }
+    let size = session.reply.len()
+    if size <= out.len() { let _ = out.copy_bytes(session.reply) }
+    std.hot.box_put(handle, session)
+    size.to_u32()
+}
+
+@export("lantern_close")
+pub fn close(handle: u64) { let _ = std.hot.try_box_drop<Session>(handle) }

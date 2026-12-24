@@ -1,0 +1,64 @@
+namespace lantern
+
+@derive(std.Json)
+pub struct Suggestions { pub total: u64, pub words: Vec<Suggestion> }
+
+@derive(std.Json)
+pub struct Suggestion { pub word: str, pub lines: u64, pub uses: u64 }
+
+pub fn Library.suggest(library: Library, prefix: str, limit: u64) -> Suggestions fails { Error } {
+    let stem = std.text.lower(prefix)
+    let words: Map<str, Suggestion> = Map.new()
+    for number in 0..library.len() {
+        library.with_pack(number) { index => index.note_words(stem, mut words) }?
+    }
+    let ranked = words.values()
+    ranked.sort_by { a, b => b.lines.cmp(a.lines).then(b.uses.cmp(a.uses)).then(a.word.cmp(b.word)) }
+    let total = ranked.len()
+    ranked.truncate(limit)
+    Suggestions { total, words: ranked }
+}
+
+priv fn Index.note_words(index: Index, stem: str, mut words: Map<str, Suggestion>) {
+    index.words.for_each { word, postings =>
+        if word.starts_with(stem) {
+            let known = words.take_or(word, Suggestion { word: word.clone(), lines: 0, uses: 0 })
+            known.uses += postings.len()
+            known.lines += count_rows(postings)
+            words.insert(word.clone(), known)
+        }
+    }
+}
+
+priv fn count_rows(postings: [Posting]) -> u64 {
+    let rows: u64 = 0
+    for i in 0..postings.len() { if i == 0 || postings[i].row() != postings[i - 1].row() { rows += 1 } }
+    rows
+}
+
+@derive(std.Json)
+pub struct Concordance { pub total: u64, pub uses: Vec<Use> }
+
+@derive(std.Json)
+pub struct Use { pub path: str, pub line: u64, pub start: u64, pub end: u64, pub text: str }
+
+pub fn Library.concord(library: Library, phrase: str, limit: u64) -> Concordance fails { Error } {
+    let words = [word.key.clone() for word in split_words(phrase)]
+    if words.is_empty() { fail .Query { at: 0, reason: "expected a word" } }
+    let clause = Clause.Text(.Phrase(words))
+    let found = Concordance { total: 0, uses: [] }
+    for number in 0..library.len() {
+        library.with_pack(number) { index => index.note_uses(clause, limit, mut found) }?
+    }
+    found
+}
+
+priv fn Index.note_uses(index: Index, clause: Clause, limit: u64, mut found: Concordance) {
+    for posting in index.occurrences(clause, .Every) {
+        found.total += 1
+        if found.uses.len() == limit { continue }
+        let line = index.lines[posting.row()]
+        let Span { start, end } = posting.span()
+        found.uses.push(Use { path: index.path(line).to_owned(), line: line.number, start, end, text: index.text(line).to_owned() })
+    }
+}

@@ -1,29 +1,21 @@
-"use strict"
+async function unpack(id) {
+  const node = get(id)
+  const packed = Uint8Array.from(atob(node.textContent.trim()), char => char.charCodeAt(0))
+  node.remove()
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate"))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
 
 try {
-  function* payloads() {
-    for (const node of document.querySelectorAll("script.pack")) {
-      const encoded = node.textContent
-      node.textContent = ""
-      node.remove()
-      yield encoded
-    }
-  }
-
-  const library = document.getElementById("library")
-  const data = library || document.getElementById("snapshot")
-  if (!data) throw new Error("Missing snapshot data.")
-  const index = library ? LanternBook.open(data.textContent, payloads()) : LanternReader.open(data.textContent)
-  data.remove()
-  document.title = index.title + " · Lantern"
-  document.getElementById("book-title").textContent = index.title
-  document.getElementById("book-count").textContent =
-    LanternSource.number(index.files.length) + " files  ·  " + LanternSource.number(index.tokens) + " words"
-  const source = LanternSource.mount(index)
-  LanternResults.mount(index, source)
+  const settings = JSON.parse(get("settings").textContent)
+  const engine = await Lantern.load(await unpack("engine"))
+  const overview = engine.open(await unpack("snapshot"))
+  document.title = settings.title + " · Lantern"
+  get("book-title").textContent = settings.title
+  get("book-count").textContent = number(overview.totals.files) + " files  ·  " + number(overview.totals.words) + " words"
+  new ResultList(engine, new SourceView(engine, overview), overview, settings)
 } catch (error) {
-  const failure = document.getElementById("failure")
-  failure.textContent = error.message
-  failure.hidden = false
-  document.getElementById("workspace").hidden = true
+  get("failure").textContent = "This page cannot be opened. " + error.message
+  get("failure").hidden = false
+  get("workspace").hidden = true
 }

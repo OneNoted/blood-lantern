@@ -1,0 +1,239 @@
+namespace lantern.cli
+
+priv const VERSION: str = "lantern 0.14.0"
+
+@derive(cli.Command)
+@cli.Command(about: "Search source trees and manuals line by line, best match first.", after_help: """
+    Queries:
+      lamp  "signal box"  sig*         a word, a phrase, all words that begin like this
+      lamp NEAR/4 box                  at most 4 words apart, or BEFORE/4 to keep the order
+      lamp door  lamp OR door  NOT x   on one line, with ( ) for groups and * for every line
+      path:src ext:md line:2..8        where the line is, and project:docs for a top-level folder
+      def:main ref:main scope:Item     names in Blood code, with kind:fn and access:public
+      section:fixed version:1.2.0      Markdown sections and releases, with heading:x and kind:code
+    """)
+struct App { command: Command }
+
+@derive(cli.Command)
+struct Input {
+    @cli.Command(short: "i", value_name: "SNAPSHOT", conflicts: "paths", help: "Read a saved snapshot instead of files")
+    index: Option<str>
+    @cli.Command(positional: true, value_name: "PATH", help: "Files and folders to read (default: the current folder)")
+    paths: Vec<str>
+}
+
+@derive(cli.Command, Copy)
+struct Listing {
+    @cli.Command(short: "n", default: "10", help: "How many to show")
+    limit: u64
+    @cli.Command(help: "Print one JSON document")
+    json: bool
+}
+
+@derive(cli.Command)
+enum Command {
+    @cli.Command(help: "Rank the lines that match a query")
+    Search {
+        @cli.Command(positional: true, help: "Words, \"phrases\", prefix*, a NEAR/4 b, AND OR NOT ( ), and fields such as ext:md def:main section:fixed")
+        query: str
+        input: Input
+        listing: Listing
+        @cli.Command(default: "0", help: "Leave out this many of the best matches")
+        skip: u64
+        @cli.Command(short: "C", default: "0", value_name: "LINES", help: "Show the lines around each match")
+        context: u64
+        @cli.Command(short: "e", help: "Show how each line earned its score")
+        explain: bool
+    }
+    @cli.Command(help: "Count the lines that match a query")
+    Count {
+        @cli.Command(positional: true, help: "Query, as for search")
+        query: str
+        input: Input
+    }
+    @cli.Command(help: "Group the matching lines by file, folder, section, version and more")
+    Facets {
+        @cli.Command(positional: true, help: "What to group by")
+        field: lantern.Facet
+        @cli.Command(positional: true, help: "Query, as for search")
+        query: str
+        input: Input
+        listing: Listing
+    }
+    @cli.Command(help: "Explain why one line matches a query, or why it does not")
+    Why {
+        @cli.Command(positional: true, help: "Query, as for search")
+        query: str
+        @cli.Command(positional: true, value_name: "PATH:LINE", help: "Line to explain, as search prints it")
+        place: Place
+        input: Input
+        @cli.Command(help: "Print one JSON document")
+        json: bool
+    }
+    @cli.Command(help: "List every use of a word or phrase in reading order")
+    Concord {
+        @cli.Command(positional: true, help: "Word or phrase")
+        phrase: str
+        input: Input
+        listing: Listing
+    }
+    @cli.Command(help: "List the words that begin with some letters, the most common first")
+    Suggest {
+        @cli.Command(positional: true, help: "First letters of a word")
+        prefix: str
+        input: Input
+        listing: Listing
+    }
+    @cli.Command(help: "List declarations in Blood files and headings in Markdown files")
+    Outline {
+        input: Input
+        @cli.Command(help: "Print one JSON document")
+        json: bool
+    }
+    @cli.Command(help: "Show where the names on a line of Blood are defined and used")
+    Links {
+        @cli.Command(positional: true, value_name: "PATH:LINE", help: "Line to follow")
+        place: Place
+        input: Input
+        @cli.Command(help: "Print one JSON document")
+        json: bool
+    }
+    @cli.Command(help: "Read the files once and answer a query per line of standard input")
+    Session {
+        input: Input
+        listing: Listing
+        @cli.Command(short: "C", default: "0", value_name: "LINES", help: "Show the lines around each match")
+        context: u64
+        @cli.Command(short: "e", help: "Show how each line earned its score")
+        explain: bool
+    }
+    @cli.Command(help: "Save an index of files, folders or parts of another snapshot")
+    Build {
+        @cli.Command(positional: true, value_name: "SNAPSHOT", help: "File to create")
+        output: str
+        input: Input
+        selection: Selection
+        @cli.Command(help: "Report what would be written")
+        dry_run: bool
+    }
+    @cli.Command(help: "Bring a snapshot up to date, and read only what changed")
+    Update {
+        @cli.Command(positional: true, help: "Snapshot to change")
+        snapshot: str
+        @cli.Command(positional: true, value_name: "PATH", help: "Files to add or replace. One folder is read as build reads it")
+        paths: Vec<str>
+        @cli.Command(value_name: "PATH", help: "Remove this source")
+        drop: Vec<str>
+        @cli.Command(value_name: "PATH", help: "Store standard input under this path")
+        stdin: Option<str>
+        @cli.Command(help: "Remove every source that was not given")
+        prune: bool
+        selection: Selection
+        @cli.Command(help: "Report what would change")
+        dry_run: bool
+    }
+    @cli.Command(help: "Compare two snapshots, or the lines a query finds in them")
+    Changes {
+        @cli.Command(positional: true, help: "Older snapshot")
+        before: str
+        @cli.Command(positional: true, help: "Newer snapshot")
+        after: str
+        @cli.Command(short: "q", help: "Compare the lines that match this query")
+        query: Option<str>
+        @cli.Command(value_name: "FOLDER", help: "Look only at this top-level folder, or . for files outside any")
+        project: Option<str>
+        listing: Listing
+    }
+    @cli.Command(help: "List the sources with their sizes")
+    Sources {
+        input: Input
+        @cli.Command(help: "Print one JSON document")
+        json: bool
+    }
+    @cli.Command(help: "Print a source from a snapshot exactly as it was")
+    Show {
+        @cli.Command(positional: true, help: "Snapshot to read")
+        snapshot: str
+        @cli.Command(positional: true, help: "Path that sources lists")
+        path: str
+    }
+    @cli.Command(help: "Rebuild every index entry of a snapshot from its text and compare")
+    Verify {
+        @cli.Command(positional: true, help: "Snapshot to check")
+        snapshot: str
+    }
+    @cli.Command(help: "Write a web page that searches the files without a server")
+    Export {
+        @cli.Command(positional: true, value_name: "PAGE", help: "HTML file to create")
+        output: str
+        input: Input
+        @cli.Command(default: "Lantern", help: "Title of the page")
+        title: str
+        @cli.Command(short: "q", help: "Query to begin with")
+        query: Option<str>
+        @cli.Command(default: "path", help: "How to group the results at first")
+        group: lantern.Facet
+    }
+    @cli.Command(help: "Print a query as Lantern understands it")
+    Plan {
+        @cli.Command(positional: true, help: "Query, as for search")
+        query: str
+    }
+    @cli.Command(help: "Print the words Lantern sees in a text")
+    Terms {
+        @cli.Command(positional: true, help: "Any text")
+        text: str
+    }
+}
+
+struct Place { path: str, line: u64 }
+
+impl cli.Value for Place {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Place fails { cli.ValueError } {
+        let text = texts[0].clone()
+        read_place(text) ?? fail cli.ValueError { text, expected: "a path and a line, such as notes.txt:4" }
+    }
+    fn choices() -> Vec<str> { [] }
+}
+
+priv fn read_place(text: str) -> Option<Place> {
+    let parts = text.split(":")
+    let numbers = parts.len()
+    while numbers > 1 && parts.len() - numbers < 2 && is_number(parts[numbers - 1]) { numbers -= 1 }
+    if numbers == parts.len() { return .None }
+    let path = std.text.join(parts.slice(0, numbers), ":")
+    if path.is_empty() { .None } else { .Some(Place { path, line: parts[numbers].parse_u64() ?? return .None }) }
+}
+
+priv fn is_number(text: str) -> bool { !text.is_empty() && text.skip_bytes(0, { byte => std.text.is_ascii_digit(byte) }) == text.len() }
+
+enum Fault {
+    Usage(str)
+    Exists(str)
+    Busy(str)
+    Replaced(str)
+    NotText(str)
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { run(std.os.args()) }
+
+fn run(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let app = try { cli.parse_versioned<App>("lantern", VERSION, words)? } catch { usage => return cli.report(usage) }
+    try { app.command.answer()? } catch {
+        std.sys.IoError { kind: .BrokenPipe, .. } => 0,
+        std.sys.IoError { kind, path } => complain(if path.is_empty() { kind.message() } else { "$path: ${kind.message()}" }),
+        BadQuery { message } => complain(message),
+        Fault.Usage(text) => complain(text),
+        Fault.Exists(path) => complain("$path already exists"),
+        Fault.Busy(path) => complain("another program is changing $path, try again"),
+        Fault.Replaced(path) => complain("$path was replaced while it was read, try again"),
+        Fault.NotText(path) => complain("$path is not UTF-8 text"),
+        error => complain(error.message()),
+    }
+}
+
+fn complain(text: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("lantern: $text")
+    2
+}

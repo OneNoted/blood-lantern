@@ -1,0 +1,25 @@
+namespace lantern
+
+@derive(Copy, Eq, Ord, std.Json)
+pub struct Span { pub start: u64, pub end: u64 }
+
+@derive(Copy, Eq, Ord)
+pub struct Posting { priv bits: u64 }
+
+pub fn Posting.new(row: u64, word: u64, span: Span) -> Posting {
+    Posting { bits: (row << 48) | (word << 32) | (span.start << 16) | span.end }
+}
+
+pub fn Posting.row(p: Posting) -> u64 { p.bits >> 48 }
+
+pub fn Posting.word(p: Posting) -> u64 { (p.bits >> 32) & 0xffff }
+
+pub fn Posting.span(p: Posting) -> Span { Span { start: (p.bits >> 16) & 0xffff, end: p.bits & 0xffff } }
+
+pub fn in_row(postings: [Posting], row: u64) -> [Posting] {
+    let from = postings.partition_point { p => p.row() < row }
+    let to = postings.partition_point { p => p.row() <= row }
+    postings[from..to]
+}
+
+pub fn Span.width(span: Span) -> u64 { span.end - span.start }

@@ -1,0 +1,103 @@
+namespace lantern
+
+@derive(Copy, Eq, std.Json, std.Name, cli.Value)
+@std.Json(rename_all: "lowercase")
+pub enum Facet { Path, Project, Dir, Ext, Scope, Kind, Access, Version }
+
+@derive(std.Json)
+pub struct Facets {
+    pub field: Facet
+    pub total: u64
+    pub missing: u64
+    pub distinct: u64
+    pub groups: Vec<Group>
+}
+
+@derive(std.Json)
+pub struct Group { pub value: str, pub lines: u64, pub files: u64, pub path: str, pub line: u64 }
+
+priv struct Tally { group: Group, last_file: u64 }
+
+pub fn Library.facets(library: Library, hits: [Hit], field: Facet, limit: u64) -> Facets fails { Error } {
+    let tallies: Map<str, Tally> = Map.new()
+    let missing: u64 = 0
+    library.each_hit(in_source_order(hits)) { index, hit =>
+        let line = index.lines[hit.row]
+        if index.facet_of(line, field) is .Some(value) { index.tally(mut tallies, value, line, hit.pack * PACK_LIMIT.files + line.file) }
+        else { missing += 1 }
+    }?
+    let groups = [tally.group.clone() for tally in tallies.values_view()]
+    groups.sort_by { a, b => b.lines.cmp(a.lines).then(b.files.cmp(a.files)).then(a.value.cmp(b.value)) }
+    let distinct = groups.len()
+    groups.truncate(limit)
+    Facets { field, total: hits.len(), missing, distinct, groups }
+}
+
+priv fn Index.tally(index: Index, mut tallies: Map<str, Tally>, value: str, line: Line, file: u64) {
+    if !tallies.contains(value) {
+        let group = Group { value: value.clone(), lines: 0, files: 0, path: index.path(line).to_owned(), line: line.number }
+        tallies.insert(value.clone(), Tally { group, last_file: std.u64.MAX })
+    }
+    let _ = tallies.modify(value) { mut tally =>
+        tally.group.lines += 1
+        if tally.last_file != file { tally.group.files += 1 }
+        tally.last_file = file
+    }
+}
+
+pub fn Library.hits_with(library: Library, hits: [Hit], field: Facet, values: [str]) -> Vec<Hit> fails { Error } {
+    let wanted: Set<str> = Set.new()
+    for value in values { let _ = wanted.insert(value.clone()) }
+    let kept: Vec<Hit> = []
+    library.each_hit(in_source_order(hits)) { index, hit =>
+        if wanted.contains(index.facet_of(index.lines[hit.row], field) ?? "") { kept.push(hit) }
+    }?
+    kept
+}
+
+pub fn Library.count_files(library: Library, hits: [Hit]) -> u64 fails { Error } {
+    let files: Set<u64> = Set.new()
+    library.each_hit(in_source_order(hits)) { index, hit =>
+        let _ = files.insert(hit.pack * PACK_LIMIT.files + index.lines[hit.row].file)
+    }?
+    files.len()
+}
+
+priv fn Library.each_hit(library: Library, hits: [Hit], visit: (Index, Hit) -> ()) fails { Error } {
+    let next: u64 = 0
+    for number in 0..library.len() {
+        library.with_pack(number) { index =>
+            while next < hits.len() && hits[next].pack == number {
+                visit(index, hits[next])
+                next += 1
+            }
+        }?
+    }
+}
+
+priv fn Index.facet_of(index: Index, line: Line, field: Facet) -> Option<str> {
+    let path = index.path(line).to_owned()
+    match field {
+        .Path => .Some(path),
+        .Project => .Some(project_of(path)),
+        .Dir => .Some(folder_of(path)),
+        .Ext => extension_of(path),
+        .Scope => if index.scope_of(line) is .Some(scope) { .Some(scope.qualified.clone()) } else { .None },
+        .Kind => if index.kind_of(line) is .Some(kind) { .Some(kind.name()) } else { .None },
+        .Access => if index.is_public(line) is .Some(public) { .Some(if public { "public" } else { "private" }) } else { .None },
+        .Version => {
+            let .Some(scope) = index.scope_of(line) else { return .None }
+            scope.version()
+        },
+    }
+}
+
+priv fn folder_of(path: str) -> str {
+    let slash = path.rfind("/") ?? return "."
+    if slash == 0 { "/" } else { path[..slash].clone() }
+}
+
+pub fn extension_of(path: str) -> Option<str> {
+    let suffix = std.text.lower(path[(path.rfind(".") ?? return .None) + 1..])
+    if suffix.is_empty() || suffix.contains("/") { .None } else { .Some(suffix) }
+}

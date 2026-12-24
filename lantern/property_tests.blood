@@ -1,0 +1,196 @@
+namespace lantern
+
+@derive(std.Show)
+priv struct Case { files: Vec<str>, query: str }
+
+priv const VOCABULARY: [str; 7] = ["a", "b", "ab", "Lamp", "lamps", "É", "雪"]
+
+priv fn any_case(mut t: std.Tape) -> Case {
+    let files = [any_text(mut t) for _ in 0..t.uint_span(1, 3)]
+    Case { files, query: any_query(mut t, 3) }
+}
+
+priv fn any_text(mut t: std.Tape) -> str {
+    let out = ""
+    for _ in 0..t.uint_span(0, 24) {
+        out.push(VOCABULARY[t.pick(VOCABULARY.len())])
+        out.push([" ", "\n", "-", "_ ", "\r\n", "\n\n"][t.pick(6)])
+    }
+    out
+}
+
+priv fn any_query(mut t: std.Tape, depth: u64) -> str {
+    match if depth == 0 { 0 } else { t.pick(6) } {
+        1 => "(${any_query(mut t, depth - 1)} AND ${any_query(mut t, depth - 1)})",
+        2 => "(${any_query(mut t, depth - 1)} OR ${any_query(mut t, depth - 1)})",
+        3 => "NOT ${any_query(mut t, depth - 1)}",
+        _ => any_clause(mut t),
+    }
+}
+
+priv fn any_clause(mut t: std.Tape) -> str {
+    match t.pick(6) {
+        0 => "line:${t.uint_span(1, 3)}..${t.uint_span(3, 9)}",
+        1 => "${any_term(mut t)} NEAR/${t.pick(4)} ${any_term(mut t)}",
+        2 => "${any_term(mut t)} BEFORE/${t.pick(4)} ${any_term(mut t)}",
+        _ => any_term(mut t),
+    }
+}
+
+priv fn any_term(mut t: std.Tape) -> str {
+    let word = VOCABULARY[t.pick(VOCABULARY.len())]
+    match t.pick(5) {
+        0 => "$word*",
+        1 => "\"$word ${VOCABULARY[t.pick(VOCABULARY.len())]}\"",
+        _ => word.clone(),
+    }
+}
+
+priv struct PlainLine { file: u64, number: u64, words: Vec<Word> }
+
+priv fn plain_lines(files: [str]) -> Vec<PlainLine> {
+    let lines: Vec<PlainLine> = []
+    for file in 0..files.len() {
+        let texts = files[file].split("\n")
+        for i in 0..texts.len() {
+            let words = split_words(texts[i])
+            if !words.is_empty() { lines.push(PlainLine { file, number: i + 1, words }) }
+        }
+    }
+    lines
+}
+
+priv fn spans_from(line: PlainLine, term: Term, start: u64) -> Option<Span> {
+    let words = line.words
+    if start + term.width() > words.len() { return .None }
+    let fits = match term {
+        .Phrase(phrase) => [words[start + i].key.clone() for i in 0..phrase.len()] == phrase,
+        .Prefix(stem) => words[start].key.starts_with(stem),
+    }
+    if fits { .Some(Span { start: words[start].span.start, end: words[start + term.width() - 1].span.end }) } else { .None }
+}
+
+priv fn window_from(line: PlainLine, first: Term, second: Term, gap: u64, start: u64) -> Option<Span> {
+    let head = spans_from(line, first, start) ?? return .None
+    let after = start + first.width()
+    for next in after..=after + gap {
+        if spans_from(line, second, next) is .Some(tail) { return .Some(Span { start: head.start, end: tail.end }) }
+    }
+    .None
+}
+
+priv fn shorter(a: Option<Span>, b: Option<Span>) -> Option<Span> {
+    let .Some(first) = a else { return b }
+    let .Some(second) = b else { return a }
+    .Some(if second.end < first.end { second } else { first })
+}
+
+priv fn plain_uses(line: PlainLine, clause: Clause) -> Vec<Span> {
+    let uses: Vec<Span> = []
+    for start in 0..line.words.len() {
+        let found: Option<Span> = match clause {
+            .Text(term) => spans_from(line, term, start),
+            .Near { first, second, gap, ordered: true } => window_from(line, first, second, gap, start),
+            .Near { first, second, gap, .. } => shorter(window_from(line, first, second, gap, start), window_from(line, second, first, gap, start)),
+            _ => .None,
+        }
+        if found is .Some(span) { uses.push(span) }
+    }
+    uses
+}
+
+priv fn plain_holds(line: PlainLine, clause: Clause) -> bool {
+    if clause is .Lines { from, to } { line.number >= from && line.number <= to } else { !plain_uses(line, clause).is_empty() }
+}
+
+priv fn plain_evidence(line: PlainLine, query: Query, step: u64, wanted: bool) -> Option<Vec<u64>> {
+    match query.steps[step] {
+        .Leaf(clause) => {
+            if plain_holds(line, query.clauses[clause].clause) != wanted { return .None }
+            .Some(if wanted && query.clauses[clause].clause.scores() { [clause] } else { [] })
+        },
+        .Not(inner) => plain_evidence(line, query, inner, !wanted),
+        .And { left, right } => plain_pair(line, query, left, right, wanted, wanted),
+        .Or { left, right } => plain_pair(line, query, left, right, wanted, !wanted),
+    }
+}
+
+priv fn plain_pair(line: PlainLine, query: Query, left: u64, right: u64, wanted: bool, both: bool) -> Option<Vec<u64>> {
+    let a = plain_evidence(line, query, left, wanted)
+    let b = plain_evidence(line, query, right, wanted)
+    if a is .None && b is .None || both && (a is .None || b is .None) { return .None }
+    let evidence = a ?? []
+    for clause in b ?? [] { if !evidence.contains(clause) { evidence.push(clause) } }
+    .Some(evidence)
+}
+
+priv fn plain_points(lines: [PlainLine], clause: Clause, line: PlainLine) -> u64 {
+    let total = lines.len().to_f64()
+    let words: f64 = 0.0
+    let holding: f64 = 0.0
+    for other in lines {
+        words += other.words.len().to_f64()
+        if plain_holds(other, clause) { holding += 1.0 }
+    }
+    let rarity = std.num.max((1024.0 * std.f64.log2((2.0 * total + 2.0) / (2.0 * holding + 1.0)) + 1e-7).to_u64(), 1).to_f64()
+    let uses = plain_uses(line, clause).len().to_f64()
+    let length = line.words.len().to_f64() * total / words
+    let points = rarity * clause.boost().to_f64() / 4.0 * uses * 2.2 / (uses + 1.2 * (0.25 + 0.75 * length))
+    std.num.max((points + 0.5 + 1e-7).to_u64(), 1)
+}
+
+priv fn plain_search(case: Case) -> str {
+    let query = Query.parse(case.query) ?? return "refused"
+    let lines = plain_lines(case.files)
+    let hits: Vec<(u64, str)> = []
+    for line in lines {
+        let evidence = plain_evidence(line, query, query.steps.len() - 1, true) ?? continue
+        let scores = [plain_points(lines, query.clauses[clause].clause, line) for clause in evidence]
+        hits.push((scores.fold(0) { sum, points => sum + points }, "${line.file}:${line.number} ${evidence.len()}"))
+    }
+    hits.sort_by { a, b => b.0.cmp(a.0) }
+    std.text.join(["${hit.1} ${hit.0}" for hit in hits], "\n")
+}
+
+priv fn search_in(library: Library, query: str) -> str fails { Error } {
+    let hits = library.search(Query.parse(query)?, Page { skip: 0, limit: 1_000, context: 0 })?.hits
+    std.text.join(["${hit.path}:${hit.line} ${hit.proof.len()} ${hit.score}" for hit in hits], "\n")
+}
+
+priv fn sources_of(case: Case) -> Vec<Source> { [Source { path: "$i", text: case.files[i].clone() } for i in 0..case.files.len()] }
+
+test "a search agrees with reading every line and computing BM25 in floating point" {
+    verify.compare(verify.TrialOptions { seed: 1978, trials: 300 }, { mut t => any_case(mut t) },
+        { case => search_in(Library.of(sources_of(case)) ?? return "refused", case.query) ?? "refused" }, { case => plain_search(case) })
+}
+
+priv fn search_saved(case: Case, files: u64) -> str fails { Error } {
+    let entries = [Entry.encode(source.clone())? for source in sources_of(case)]
+    search_in(Library.open(Snapshot.encode(entries, Totals { files, ..PACK_TARGET })?)?, case.query)?
+}
+
+test "a snapshot answers as the files do, however it is packed" {
+    verify.compare(verify.TrialOptions { seed: 501, trials: 200 }, { mut t => any_case(mut t) },
+        { case => search_saved(case, 1) ?? "refused" }, { case => search_in(Library.of(sources_of(case)) ?? return "refused", case.query) ?? "refused" })
+}
+
+test "no text makes the scanners trap, and their scopes stay inside the file" {
+    verify.property(verify.TrialOptions { seed: 263, trials: 400 }) { mut t => scopes_are_sound(any_code(mut t)) }
+}
+
+priv fn any_code(mut t: std.Tape) -> str {
+    let parts = [
+        "fn a", "() {", "}", "\n", "pub ", "test \"x\" ", "impl B {\n", "\"\"\"", "\"", "'", "// ", "@derive(", ")", ".", "雪", "needs { ", "# 1.2.3\n",
+        "## b\n", "===\n", "```\n", "~~~", "<!--", "-->", "   ", "text\n", ";",
+    ]
+    std.text.join([parts[t.pick(parts.len())].clone() for _ in 0..t.uint_span(0, 40)], "")
+}
+
+priv fn scopes_are_sound(text: str) -> bool {
+    let count = text.lines().len()
+    for path in ["a.blood", "a.md"] {
+        let index = index_of([(path.clone(), text.clone())]) ?? return false
+        for scope in index.scopes { if scope.first < 1 || scope.last < scope.first || scope.last > count { return false } }
+    }
+    true
+}

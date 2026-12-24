@@ -1,0 +1,194 @@
+namespace lantern
+
+pub struct Query { pub clauses: Vec<PlacedClause>, pub steps: Vec<Step> }
+
+pub struct PlacedClause { pub clause: Clause, pub at: u64 }
+
+@derive(Copy)
+pub enum Step {
+    Leaf { clause: u64 }
+    Not { step: u64 }
+    And { left: u64, right: u64 }
+    Or { left: u64, right: u64 }
+}
+
+priv const QUERY_BYTES: u64 = 1_024
+priv const MAX_PARENS: u64 = 16
+pub const MAX_GAP: u64 = 64
+
+pub fn Query.parse(source: str) -> Query fails { Error } {
+    let parser = Parser { lexemes: read_lexemes(source)?, query: Query { clauses: [], steps: [] } }
+    let _ = parser.read_any(0)?
+    if !(parser.peek() is .End) { fail refuse(parser.at(), "unexpected ')'") }
+    move parser.query
+}
+
+pub fn Query.plan(query: Query) -> str {
+    let parts: Vec<str> = []
+    for step in query.steps {
+        parts.push(match step {
+            .Leaf(clause) => query.clauses[clause].clause.show(),
+            .Not(step) => "NOT ${parts[step]}",
+            .And { left, right } => "(${parts[left]} AND ${parts[right]})",
+            .Or { left, right } => "(${parts[left]} OR ${parts[right]})",
+        })
+    }
+    parts.try_pop() ?? ""
+}
+
+priv enum Lexeme { Word { text: str }, Quoted { text: str }, Gap { words: u64, ordered: bool }, And, Or, Not, Open, Close, Colon, End }
+
+priv struct Placed { lexeme: Lexeme, at: u64 }
+
+priv struct Parser { lexemes: Vec<Placed>, next: u64 = 0, query: Query }
+
+priv fn Parser.peek(p: Parser) -> view Lexeme { p.lexemes[p.next].lexeme }
+
+priv fn Parser.at(p: Parser) -> u64 { p.lexemes[p.next].at }
+
+priv fn Parser.push(mut p: Parser, step: Step) -> u64 {
+    p.query.steps.push(step)
+    p.query.steps.len() - 1
+}
+
+priv fn Parser.read_any(mut p: Parser, depth: u64) -> u64 fails { Error } {
+    let left = p.read_all(depth)?
+    while p.peek() is .Or {
+        p.next += 1
+        let right = p.read_all(depth)?
+        left = p.push(.Or { left, right })
+    }
+    left
+}
+
+priv fn Parser.read_all(mut p: Parser, depth: u64) -> u64 fails { Error } {
+    let left = p.read_one(depth)?
+    while !(p.peek() is .Or | .Close | .End) {
+        if p.peek() is .And { p.next += 1 }
+        let right = p.read_one(depth)?
+        left = p.push(.And { left, right })
+    }
+    left
+}
+
+priv fn Parser.read_one(mut p: Parser, depth: u64) -> u64 fails { Error } {
+    if depth > MAX_PARENS { fail refuse(p.at(), "nesting exceeds $MAX_PARENS levels") }
+    if p.peek() is .Not {
+        p.next += 1
+        let step = p.read_one(depth + 1)?
+        return p.push(.Not(step))
+    }
+    if p.peek() is .Open {
+        p.next += 1
+        let inner = p.read_any(depth + 1)?
+        if !(p.peek() is .Close) { fail refuse(p.at(), "expected ')'") }
+        p.next += 1
+        return inner
+    }
+    let placed = p.read_near()?
+    let known = p.query.clauses.find_index { other => other.clause == placed.clause }
+    if known is .None { p.query.clauses.push(placed) }
+    p.push(.Leaf(known ?? p.query.clauses.len() - 1))
+}
+
+priv fn Parser.read_near(mut p: Parser) -> PlacedClause fails { Error } {
+    let first = p.read_operand()?
+    if !(p.peek() is .Gap { .. }) { return first }
+    let .Gap { words: gap, ordered } = p.peek().to_owned() else { return first }
+    p.next += 1
+    let second = p.read_operand()?
+    if p.peek() is .Gap { .. } { fail refuse(p.at(), "combine separate proximity pairs with AND") }
+    let (left, right) = (near_term(first)?, near_term(second)?)
+    if !ordered && right.show() < left.show() {
+        return PlacedClause { clause: .Near { first: right, second: left, gap, ordered }, at: second.at }
+    }
+    PlacedClause { clause: .Near { first: left, second: right, gap, ordered }, at: first.at }
+}
+
+priv fn near_term(placed: PlacedClause) -> Term fails { Error } {
+    if placed.clause is .Text(term) { return term.clone() }
+    fail refuse(placed.at, "proximity requires a word, phrase or prefix on each side")
+}
+
+priv fn Parser.read_operand(mut p: Parser) -> PlacedClause fails { Error } {
+    let at = p.at()
+    let field = Field.Text
+    if p.peek() is .Word(name) && p.lexemes[p.next + 1].lexeme is .Colon {
+        field = Field.from_name(name) ?? fail refuse(at, "unknown field $name")
+        p.next += 2
+    }
+    let value_at = p.at()
+    let value = p.peek().to_owned()
+    let clause = match value {
+        .Word(text) if field is .Text => read_word(text, value_at)?,
+        .Word(text) => read_clause(field, text, value_at)?,
+        .Quoted(text) => read_clause(field, text, value_at)?,
+        _ => fail refuse(value_at, "expected a word, phrase or group"),
+    }
+    p.next += 1
+    PlacedClause { clause, at: value_at }
+}
+
+priv fn read_lexemes(source: str) -> Vec<Placed> fails { Error } {
+    if source.len() > QUERY_BYTES { fail refuse(QUERY_BYTES, "query exceeds $QUERY_BYTES bytes") }
+    let bytes: [u8] = source
+    let lexemes: Vec<Placed> = []
+    let next: u64 = 0
+    while next < bytes.len() {
+        let at = next
+        next += 1
+        let lexeme: Lexeme = match bytes[at] {
+            ' ' | '\t' | '\n' | '\r' => continue,
+            '(' => .Open,
+            ')' => .Close,
+            ':' => .Colon,
+            '"' => .Quoted(read_quoted(source, mut next)?),
+            byte if byte < ' ' => fail refuse(at, "unexpected control byte"),
+            _ => {
+                next = source.skip_bytes(at) { byte => byte > ' ' && byte != '(' && byte != ')' && byte != ':' && byte != '"' }
+                read_bare(source[at..next].clone(), at)?
+            },
+        }
+        lexemes.push(Placed { lexeme, at })
+    }
+    lexemes.push(Placed { lexeme: .End, at: source.len() })
+    lexemes
+}
+
+priv fn read_quoted(source: str, mut next: u64) -> str fails { Error } {
+    let open = next - 1
+    let text = std.bytes.Bytes.new()
+    while next < source.len() {
+        let byte = source.byte(next)
+        next += 1
+        if byte == '"' { return text.into_str() ?? "" }
+        if byte < ' ' { fail refuse(next - 1, "unexpected control byte in quotes") }
+        if byte == '\\' {
+            if next == source.len() || source.byte(next) != '"' && source.byte(next) != '\\' {
+                fail refuse(next - 1, "escape only a quote or backslash")
+            }
+            byte = source.byte(next)
+            next += 1
+        }
+        text.push_byte(byte)
+    }
+    fail refuse(open, "unterminated quote")
+}
+
+priv fn read_bare(text: str, at: u64) -> Lexeme fails { Error } {
+    match text {
+        "AND" => .And,
+        "OR" => .Or,
+        "NOT" => .Not,
+        "NEAR" | "BEFORE" => fail refuse(at, "expected NEAR/N or BEFORE/N"),
+        _ if text.starts_with("NEAR/") => .Gap { words: read_gap(text[5..], at + 5)?, ordered: false },
+        _ if text.starts_with("BEFORE/") => .Gap { words: read_gap(text[7..], at + 7)?, ordered: true },
+        _ => .Word(text.clone()),
+    }
+}
+
+priv fn read_gap(text: str, at: u64) -> u64 fails { Error } {
+    let gap = read_number(text, at)?
+    if gap > MAX_GAP { fail refuse(at, "a gap is at most $MAX_GAP words") }
+    gap
+}

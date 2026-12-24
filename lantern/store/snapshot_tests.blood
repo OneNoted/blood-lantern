@@ -1,0 +1,109 @@
+namespace lantern
+
+priv const STATION: [(str, str); 2] = [("east", "signal box\nred blue"), ("west", "red-red\nblue signal")]
+
+priv fn open(bytes: [u8]) -> Snapshot fails { Error } { Snapshot.open(bytes.to_vec())? }
+
+priv fn read_all(bytes: [u8]) fails { Error } { for entry in open(bytes)?.entries()? { entry.verify()? } }
+
+test "two equal words need one list of places and no copy of the word" {
+    let entry = entries_of([("a", "a a")])?[0].clone()
+    assert entry.postings == [1, 2, 1, 2, 1, 1, 1, 1, 4]
+    let magic: Vec<u8> = [76, 78, 84, 1, 13, 10, 26, 10]
+    let directory: Vec<u8> = [1, 17, 89, 1, 54, 18, 223, 1, 89, 16]
+    let source: Vec<u8> = [1, 97, 3, 97, 32, 97, 1, 2, 1, 2, 1, 2, 1, 1, 1, 1, 4]
+    let bytes = Snapshot.encode([entry], PACK_TARGET)?
+    assert bytes.slice(0, 8) == magic && bytes.slice(8, 18) == directory && bytes.slice(18, bytes.len()) == source
+}
+
+test "an empty snapshot is 13 bytes long" {
+    let bytes = Snapshot.encode([], PACK_TARGET)?
+    assert bytes.len() == 13 && bytes[9] == 0x2b && bytes[12] == 0x08
+    assert open(bytes)?.totals == Totals.default()
+}
+
+test "a snapshot returns every byte and finds the same lines" {
+    let texts = ["", "!\r\n", "a\r\n\nB b a\r", "K K k İ i̇ 水\n水\r\n", "ab_cd_cd xy\n\nxy AB cd"]
+    for text in texts {
+        let entry = Entry.encode(Source { path: "paper.txt", text: text.clone() })?
+        entry.verify()?
+        let direct = index_of([("paper.txt", text.clone())])?
+        let restored = entry.index()?
+        assert restored.totals == direct.totals && restored.sources[0].text == text
+        for word in split_words(text) {
+            let clause = Clause.Text(.Phrase([word.key.clone()]))
+            assert restored.occurrences(clause, .Every) == direct.occurrences(clause, .Every)
+        }
+    }
+}
+
+test "the size of the packs does not change a result" {
+    let files = [("a.txt", "a a\nx\nc c"), ("b.txt", "b a c\nc b\nb b\nb c"), ("c.md", "# 1.0.0\na b"), ("d.blood", "fn a() { b() }")]
+    let entries = entries_of(files)?
+    let whole = Library.open(Snapshot.encode(entries, PACK_TARGET)?)?
+    for files_per_pack in 1..4 {
+        let split = Library.open(Snapshot.encode(entries, Totals { files: files_per_pack, ..PACK_TARGET })?)?
+        assert split is .Stored { .. } && split.len() == (4 + files_per_pack - 1) / files_per_pack
+        for query in ["a OR b", "NOT missing", "c AND path:b", "missing", "a NEAR/2 c", "ref:b OR version:1.0.0", "b*"] {
+            let page = Page { skip: 1, limit: 4, context: 1 }
+            assert std.json.encode(split.search(Query.parse(query)?, page)?) == std.json.encode(whole.search(Query.parse(query)?, page)?)
+        }
+        assert std.json.encode(split.load()?.outline()?) == std.json.encode(whole.outline()?)
+    }
+}
+
+test "packs close before they outgrow their target" {
+    let entries = entries_of([("a", "one two"), ("b", "three four"), ("c", "five")])?
+    let cases: Vec<(Totals, u64)> = [
+        (Totals { words: 4, ..PACK_TARGET }, 2), (Totals { words: 1, ..PACK_TARGET }, 3), (Totals { bytes: 17, ..PACK_TARGET }, 2),
+        (Totals { lines: 2, ..PACK_TARGET }, 2), (PACK_TARGET, 1),
+    ]
+    for (target, packs) in cases { assert open(Snapshot.encode(entries, target)?)?.packs.len() == packs }
+}
+
+test "any changed, missing or extra byte is noticed" {
+    let entries = entries_of(STATION)?
+    for target in [PACK_TARGET, Totals { files: 1, ..PACK_TARGET }] {
+        let bytes = Snapshot.encode(entries, target)?
+        read_all(bytes)?
+        for i in 0..bytes.len() {
+            let changed = bytes.clone()
+            changed[i] ^= 1
+            assert failure(try read_all(changed)) != ""
+            assert failure(try read_all(bytes[..i])) != ""
+        }
+        bytes.push(17)
+        assert failure(try read_all(bytes)) != ""
+    }
+}
+
+test "postings that belong to another text are found by verify" {
+    let entry = entries_of([("a", "a a")])?[0].clone()
+    entry.source.text = "a b"
+    let _ = entry.index()?
+    assert failure(try entry.verify()).contains("do not belong to its text")
+}
+
+test "malformed postings are refused, whatever their checksum says" {
+    let entry = entries_of([("a", "a b\n雪 b")])?[0].clone()
+    for i in 0..entry.postings.len() {
+        for value in [0u8, 1, 2, 5, 9, 127, 255] {
+            let damaged = entry.clone()
+            damaged.postings[i] = value
+            if (try damaged.index()) is .Ok(index) { assert index.totals.words == 4 }
+            let cut = entry.clone()
+            cut.postings.truncate(i)
+            assert failure(try cut.index()).contains("postings are damaged")
+        }
+    }
+}
+
+test "names are unique and in order" {
+    let entries = entries_of([("b", "x"), ("a", "y")])?
+    assert failure(try Snapshot.encode(entries, PACK_TARGET)).contains("out of order")
+    assert failure(try Snapshot.encode(entries_of([("a", "x"), ("a", "y")])?, PACK_TARGET)).contains("twice")
+    let library = Snapshot.encode(entries_of(STATION)?, Totals { files: 1, ..PACK_TARGET })?
+    assert open(library)?.text("west")? == "red-red\nblue signal"
+    assert failure(try open(library)?.text("we")) == "no source is called we"
+    assert failure(try open(b"not a snapshot")).contains("not a Lantern snapshot")
+}

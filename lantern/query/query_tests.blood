@@ -1,0 +1,48 @@
+namespace lantern
+
+test "NOT binds first, then neighbouring words, then OR" {
+    assert Query.parse("light OR night NOT red AND rail")?.plan() ==
+        "(text=\"light\" OR ((text=\"night\" AND NOT text=\"red\") AND text=\"rail\"))"
+    assert Query.parse("NOT (light OR night) rail")?.plan() == "(NOT (text=\"light\" OR text=\"night\") AND text=\"rail\")"
+    assert Query.parse("NOT NOT key")?.plan() == "NOT NOT text=\"key\""
+}
+
+test "the same clause is kept once, however it is spelled" {
+    let query = Query.parse("Signal-box OR \"signal box\" OR text:\"AND\" ext:.MD line:002..9")?
+    assert [placed.clause.show() for placed in query.clauses] == ["text=\"signal box\"", "text=\"and\"", "ext=\"md\"", "line=2..9"]
+    assert Query.parse("Swi* OR prefix:SWI OR text:swi*")?.clauses.len() == 1
+    assert Query.parse("exit NEAR/1 signal-box OR \"Signal Box\" NEAR/01 exit")?.clauses.len() == 1
+    assert Query.parse("a BEFORE/1 b OR a BEFORE/2 b OR b BEFORE/1 a")?.clauses.len() == 3
+}
+
+test "quotes keep operators, colons and capitals of paths" {
+    let query = Query.parse("path:\"West \\\"Bay\\\"\\\\log\" and *")?
+    assert query.clauses[0].clause is .Path("West \"Bay\"\\log")
+    assert query.clauses[1].clause is .Text(.Phrase(_)) && query.clauses[2].clause is .All
+    assert Query.parse("\"swi*\"")?.plan() == "text=\"swi\""
+    assert Query.parse("角度*")?.plan() == "prefix=\"角度\""
+    assert Query.parse("line:5..5")?.plan() == "line=5"
+    assert Query.parse("\"NEAR\" before")?.clauses.len() == 2
+}
+
+test "a refused query names the byte that is wrong" {
+    let places: Vec<(str, u64)> = [
+        ("", 1), ("雪 AND", 8), ("x )", 3), ("x AND )", 7), ("x OR \"y", 6), ("\"a\\n\"", 3), ("雪 NEAR/Z b", 10), ("version:1.9", 9),
+    ]
+    for (query, at) in places { assert refusal(query).starts_with("query byte $at:") }
+    for query in [
+        "()", "(x", "x OR OR z", "AND", "NOT", "a:", "bad:x", "text:()", "line:0", "line:3..2", "line:1..", "line:..", "line:1..2..3",
+        "line:99999999999999999999", "ext:.", "ext:a.b", "ext:a/b", "text:\"\"", "path:\"\"", "text:.", "a:b:c", "project:one/src",
+        "*rail", "a*b", "rail**", "mixed-word*", "prefix:*", "prefix:\"two words\"", "access:everyone", "kind:sonnet",
+        "a NEAR b", "a BEFORE/-2 b", "a NEAR/65 b", "a BEFORE/ b", "a NEAR/1x b", "a BEFORE/0", "a NEAR/2 (b OR c)", "a NEAR/2 NOT b",
+        "a BEFORE/2 def:x", "line:2 BEFORE/2 b", "* NEAR/2 a", "a NEAR/2 b NEAR/3 c", "NEAR/2 a", "x".repeat(1_025),
+    ] { assert refusal(query) != "" }
+}
+
+test "deep nesting is refused, long queries are not" {
+    let deep = "${"(".repeat(16)}x${")".repeat(16)}"
+    assert Query.parse(deep)?.clauses.len() == 1
+    assert refusal("NOT $deep").contains("nesting")
+    let wide = std.text.join(["w$i" for i in 0..200], " ")
+    assert Query.parse(wide)?.clauses.len() == 200
+}

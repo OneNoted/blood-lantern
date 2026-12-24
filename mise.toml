@@ -9,3 +9,22 @@ run = "blood test"
 
 [tasks.build]
 run = ["mkdir -p build", "blood build -o build/lantern"]
+
+[tasks.reader]
+description = "Rebuild the page that export writes, after a change to web/ or to the engine"
+run = [
+  "mkdir -p build",
+  "blood build lantern.wasm --target wasm32-unknown-unknown --emit cdylib --opt z -o build/lantern.wasm",
+  "blood build lantern.reader.main -o build/reader",
+  "build/reader",
+]
+
+[tasks.page-test]
+description = "Use exported pages in headless Chromium"
+depends = ["build"]
+run = "tests/page/run.sh build/lantern"
+
+[tasks.oracle]
+description = "Compare 400 random queries with SQLite FTS5"
+depends = ["build"]
+run = "python3 tests/oracle/fts5.py build/lantern"

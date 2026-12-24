@@ -1,0 +1,132 @@
+namespace lantern
+
+@derive(Copy)
+pub struct LineHits { pub row: u64, pub count: u64, pub first: Span }
+
+pub struct Matches {
+    pub hits: Vec<Vec<LineHits>>
+    pub accepted: Vec<std.BitSet>
+    pub evidence: Vec<std.BitSet>
+}
+
+pub fn Matches.rows(m: Matches) -> view std.BitSet { m.accepted[m.accepted.len() - 1] }
+
+pub fn Matches.hits_on(m: Matches, clause: u64, row: u64) -> Option<LineHits> {
+    let hits = m.hits[clause].view_of()
+    let at = hits.partition_point { hit => hit.row < row }
+    if at < hits.len() && hits[at].row == row { .Some(hits[at]) } else { .None }
+}
+
+pub fn Index.match_query(index: Index, query: Query) -> Matches {
+    let hits = [group_by_line(index.occurrences(placed.clause, .Every)) for placed in query.clauses]
+    let every = all_rows(index.lines.len())
+    let accepted: Vec<std.BitSet> = []
+    for step in query.steps {
+        accepted.push(match step {
+            .Leaf(clause) if query.clauses[clause].clause.scores() => rows_with(hits[clause]),
+            .Leaf(clause) => index.filter_rows(query.clauses[clause].clause),
+            .Not(step) => every.difference(accepted[step]),
+            .And { left, right } => accepted[left].intersection(accepted[right]),
+            .Or { left, right } => accepted[left].union(accepted[right]),
+        })
+    }
+    let evidence = find_evidence(query, accepted)
+    Matches { hits, accepted, evidence }
+}
+
+priv struct Support { rows: std.BitSet, wanted: bool }
+
+priv fn find_evidence(query: Query, accepted: [std.BitSet]) -> Vec<std.BitSet> {
+    let evidence = [std.BitSet.new() for _ in 0..query.clauses.len()]
+    let supports = [Support { rows: std.BitSet.new(), wanted: true } for _ in 0..accepted.len()]
+    let last = accepted.len() - 1
+    supports[last].rows = accepted[last].clone()
+    for back in 0..accepted.len() {
+        let Support { rows, wanted } = std.mem.replace(mut supports[last - back], Support { rows: std.BitSet.new(), wanted: true })
+        match query.steps[last - back] {
+            .Leaf(clause) => { if wanted && query.clauses[clause].clause.scores() { evidence[clause].union_with(rows) } },
+            .Not(step) => { supports[step] = support(rows, accepted[step], !wanted) },
+            .And { left, right } | .Or { left, right } => {
+                supports[left] = support(rows, accepted[left], wanted)
+                supports[right] = support(rows, accepted[right], wanted)
+            },
+        }
+    }
+    evidence
+}
+
+priv fn support(rows: std.BitSet, accepted: std.BitSet, wanted: bool) -> Support {
+    Support { rows: if wanted { rows.intersection(accepted) } else { rows.difference(accepted) }, wanted }
+}
+
+priv fn group_by_line(postings: [Posting]) -> Vec<LineHits> {
+    let lines: Vec<LineHits> = []
+    for posting in postings {
+        let last = lines.len()
+        if last > 0 && lines[last - 1].row == posting.row() { lines[last - 1].count += 1 }
+        else { lines.push(LineHits { row: posting.row(), count: 1, first: posting.span() }) }
+    }
+    lines
+}
+
+priv fn rows_with(hits: [LineHits]) -> std.BitSet {
+    let rows = std.BitSet.new()
+    for hit in hits { let _ = rows.set(hit.row) }
+    rows
+}
+
+priv fn all_rows(count: u64) -> std.BitSet {
+    let rows = std.BitSet.with_capacity(count)
+    for row in 0..count { let _ = rows.set(row) }
+    rows
+}
+
+fn Index.filter_rows(index: Index, clause: Clause) -> std.BitSet {
+    let files = [accepts_path(source.path, clause) for source in index.sources]
+    let rows = std.BitSet.new()
+    for row in 0..index.lines.len() {
+        let line = index.lines[row]
+        if files[line.file] && index.accepts_line(line, clause) { let _ = rows.set(row) }
+    }
+    rows
+}
+
+priv fn accepts_path(path: str, clause: Clause) -> bool {
+    match clause {
+        .Path(part) => path.contains(part),
+        .Project(name) => project_of(path) == name,
+        .Extension(suffix) => std.text.lower(path).ends_with(".$suffix"),
+        _ => true,
+    }
+}
+
+priv fn Index.accepts_line(index: Index, line: Line, clause: Clause) -> bool {
+    match clause {
+        .Lines { from, to } => line.number >= from && line.number <= to,
+        .Kind(kind) => {
+            let own = index.kind_of(line) ?? return false
+            own == kind || kind is .Heading && own is .Release
+        },
+        .Access(public) => (index.is_public(line) ?? !public) == public,
+        .Scope(name) => index.any_scope(line) { scope => scope.detail is .Declaration { .. } && (scope.name == name || scope.qualified == name) },
+        .Section(text) => index.any_scope(line) { scope => scope.is_section_with(text) },
+        .Heading(text) => {
+            let .Some(scope) = index.scope_of(line) else { return false }
+            scope.first == line.number && scope.is_section_with(text)
+        },
+        .Version(label) => {
+            let .Some(scope) = index.scope_of(line) else { return false }
+            scope.version() == .Some(label.clone())
+        },
+        _ => true,
+    }
+}
+
+priv fn Scope.is_section_with(scope: Scope, text: str) -> bool {
+    scope.detail is .Section { .. } && std.text.lower(scope.name).contains(text)
+}
+
+pub fn project_of(path: str) -> str {
+    let slash = path.find("/") ?? return "."
+    if slash == 0 { "/" } else { path[..slash].clone() }
+}

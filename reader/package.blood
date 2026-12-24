@@ -1,0 +1,5 @@
+Package {
+    name: "lantern.reader"
+    entry: "lantern.reader.main"
+    caps: [.Fs, .Stdio]
+}

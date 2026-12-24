@@ -1,386 +1,303 @@
-"use strict"
-
-const LanternResults = (() => {
-  const {element, number, paint} = LanternSource
-  const get = id => document.getElementById(id)
-  const pageSize = 20
-
-  function facet(index, line, field) {
-    const file = index.files[line.file]
-    const path = file.path
-    if (field === "path") return path
-    if (field === "project") return LanternSearch.project(path)
-    if (field === "dir") {
-      const slash = path.lastIndexOf("/")
-      return slash < 0 ? "." : path.slice(0, slash) || "/"
+function logic(trace) {
+  const steps = element("div", "logic", "")
+  steps.append(element("strong", "logic-title", "Query decisions"))
+  trace.steps.forEach((step, i) => {
+    const row = element("div", "logic-step", "")
+    const clause = trace.clauses[step.clause]
+    row.dataset.value = String(step.value)
+    row.append(element("code", "step-id", "#" + i), element("code", "constraint", step.text),
+               element("span", "outcome", step.value ? "True" : "False"))
+    if (clause?.count && !clause.points) {
+      row.append(element("span", "step-note", number(clause.count) + " on this line · No points for this branch"))
     }
-    if (field === "ext") {
-      const dot = path.lastIndexOf(".")
-      return dot > path.lastIndexOf("/") ? path.slice(dot + 1).toLowerCase() : ""
+    steps.append(row)
+  })
+  return steps
+}
+
+function showEvidence(trace) {
+  const {source, status} = trace
+  const nodes = [element("code", "plan", trace.plan)]
+  for (const part of source.proof) {
+    const entry = element("div", "contribution", "")
+    const facts = [number(part.count) + " on this line", number(part.lines) + " matching lines", number(part.rarity) + " IDF", part.boost / 4 + "×"]
+    entry.append(element("code", "constraint", part.name), element("strong", "amount", "+" + number(part.points)),
+                 element("span", "factors", facts.join("  ·  ")))
+    nodes.push(entry)
+  }
+  if (status === "unindexed") nodes.push(element("p", "muted", "This line has no searchable words."))
+  else {
+    if (!source.proof.length && status === "matched") {
+      nodes.push(element("p", "muted", "The query accepted this line without scoring any words."))
     }
-    if (field === "kind" && line.fenced) return "code"
-    const scope = index.scopes[line.scope]
-    if (!scope) return ""
-    if (field === "scope") return scope.qualified
-    if (field === "version") return scope.version
-    if (field === "kind") return scope.level && line.number !== scope.first ? "prose" : scope.kind
-    if (scope.level || scope.kind === "namespace") return ""
-    return scope.public ? "public" : "private"
+    nodes.push(logic(trace))
+  }
+  get("match-location").textContent = "Line " + number(source.line) + (source.scope ? "  ·  " + source.scope.qualified : "")
+  get("points").textContent = {matched: "Score " + number(source.score), excluded: "Excluded", unindexed: "Unindexed"}[status]
+  get("explanation").replaceChildren(...nodes)
+  get("evidence").hidden = false
+  get("evidence").scrollTop = 0
+}
+
+function card(hit, action) {
+  const button = element("button", "result", "")
+  const path = element("span", "hit-path", hit.path)
+  const header = element("span", "hit-header", "")
+  const body = element("span", "match-text", "")
+  const footer = element("span", "hit-footer", "")
+  button.type = "button"
+  path.dir = "auto"
+  path.title = hit.path
+  header.append(path, element("span", "line-number", "L" + hit.line))
+  paint(body, hit.snippet, hit.spans.map(({start, end}) => ({start: start - hit.offset, end: end - hit.offset})))
+  if (hit.offset > 0) body.prepend("…")
+  if (hit.offset + encoder.encode(hit.snippet).length < hit.bytes) body.append("…")
+  footer.append(element("span", "hit-scope", hit.scope?.qualified || (hit.fenced ? "Fenced code" : "Text")),
+                element("span", "hit-score", number(hit.score) + " pts"))
+  button.append(header, body, footer)
+  button.addEventListener("click", action)
+  return button
+}
+
+class ResultList {
+  static #size = 20
+  static #menu = 512
+
+  constructor(engine, source, {samples}, {query, group}) {
+    this.engine = engine
+    this.source = source
+    this.active = false
+    this.clearResults()
+    get("group-by").value = group
+    source.inspect = (path, line, expand) => this.inspect(path, line, expand)
+    this.#listen()
+    this.#showSamples(samples)
+    if (query) this.run(query)
   }
 
-  function groups(index, hits, field) {
-    const counts = new Map()
-    for (const hit of hits) {
-      const line = index.rows[hit.row]
-      const key = facet(index, line, field)
-      if (!counts.has(key)) counts.set(key, {key, count: 0, files: new Set()})
-      const item = counts.get(key)
-      item.count++
-      item.files.add(line.file)
-    }
-    return [...counts.values()].sort((a, b) => b.count - a.count || b.files.size - a.files.size ||
-      LanternQuery.compare(a.key, b.key))
+  clearResults() {
+    this.start = 0
+    this.chosen = -1
+    this.page = {total: 0, files: 0, hits: []}
+    this.groups = []
+    this.listed = []
   }
 
-  function logic(trace) {
-    const steps = element("div", "logic", "")
-    steps.append(element("strong", "logic-title", "Query decisions"))
-    trace.steps.forEach((step, i) => {
-      const row = element("div", "logic-step", "")
-      row.dataset.value = String(step.value)
-      const label = step.op === "leaf" ? trace.clauses[step.clause].name
-        : step.op === "NOT" ? "NOT #" + step.left : "#" + step.left + " " + step.op + " #" + step.right
-      row.append(element("code", "step-id", "#" + i), element("code", "constraint", label),
-                 element("span", "outcome", step.value ? "True" : "False"))
-      const clause = trace.clauses[step.clause]
-      if (clause && clause.tf && !clause.points) {
-        row.append(element("span", "step-note", number(clause.tf) + " on this line · No points for this branch"))
-      }
-      steps.append(row)
-    })
-    return steps
+  inspect(path, line, expand) {
+    if (!this.active) return []
+    const trace = this.engine.trace(path, line)
+    showEvidence(trace)
+    if (expand) get("evidence").open = true
+    const at = this.page.hits.findIndex(hit => hit.path === path && hit.line === line)
+    if (at >= 0) this.chosen = this.start + at
+    this.#markCurrent(at)
+    return trace.marks
   }
 
-  function evidence(trace) {
-    const detail = trace.source
-    const proof = get("explanation")
-    const label = detail.scope?.qualified
-    const location = "Line " + number(detail.line) + (label ? "  ·  " + label : "")
-    get("match-location").textContent = location
-    get("points").textContent = trace.status === "matched" ? "Score " + number(detail.score)
-      : trace.status === "excluded" ? "Excluded" : "Unindexed"
-    const nodes = [element("code", "plan", trace.plan)]
-    for (const item of detail.proof) {
-      const entry = element("div", "contribution", "")
-      const facts = number(item.tf) + " on this line  ·  " + number(item.df) + " matching lines  ·  " +
-        number(item.idf) + " IDF  ·  " + (item.boost / 4) + "×"
-      entry.append(element("code", "constraint", LanternQuery.describe(item)),
-                   element("strong", "amount", "+" + number(item.points)), element("span", "factors", facts))
-      nodes.push(entry)
-    }
-    if (trace.status === "unindexed") {
-      nodes.push(element("p", "muted", "This line has no searchable words."))
-    } else {
-      if (!detail.proof.length && trace.status === "matched") {
-        nodes.push(element("p", "muted", "The query accepted this line without scoring any words."))
-      }
-      nodes.push(logic(trace))
-    }
-    proof.replaceChildren(...nodes)
-    const panel = get("evidence")
-    panel.hidden = false
-    panel.scrollTop = 0
-  }
-
-  function card(detail, selected, action) {
-    const button = element("button", "result", "")
-    button.type = "button"
-    button.setAttribute("aria-current", selected ? "true" : "false")
-    const path = element("span", "hit-path", detail.path)
-    path.dir = "auto"
-    path.title = detail.path
-    const header = element("span", "hit-header", "")
-    header.append(path, element("span", "line-number", "L" + detail.line))
-    const body = element("span", "match-text", "")
-    const marks = detail.spans.map(([start, end]) => [start - detail.offset, end - detail.offset])
-    paint(body, detail.snippet, marks)
-    if (detail.offset > 0) body.prepend("…")
-    if (detail.offset + new TextEncoder().encode(detail.snippet).length < detail.bytes) body.append("…")
-    const footer = element("span", "hit-footer", "")
-    const tag = detail.scope?.qualified || (detail.fenced ? "Fenced code" : "Text")
-    footer.append(element("span", "hit-scope", tag), element("span", "hit-score", number(detail.score) + " pts"))
-    button.append(header, body, footer)
-    button.addEventListener("click", action)
-    return button
-  }
-
-  function samples(index) {
-    const samples = []
-    const keys = []
-    const before = (a, b) => !b || index.terms.get(a).length > index.terms.get(b).length ||
-      (index.terms.get(a).length === index.terms.get(b).length && LanternQuery.compare(a, b) < 0)
-    for (const word of index.terms.keys()) {
-      if (word.length < 4 || word.length > 18 || /[\u0080-\u009f\u2028\u2029]/.test(word)) continue
-      if (before(word, keys[0])) {
-        if (keys.length) keys[1] = keys[0]
-        keys[0] = word
-      } else if (before(word, keys[1])) keys[1] = word
-    }
-    if (keys.length) samples.push(keys[0])
-    if (keys.length > 1) samples.push(keys[0] + " OR " + keys[1])
-    const fn = index.scopes.find(item => item.kind === "fn")
-    if (fn) samples.push("def:" + fn.name)
-    const release = index.scopes.find(item => item.kind === "release")
-    if (release) samples.push("version:" + release.version)
-    return [...samples, "*"]
-  }
-
-  function mount(index, source) {
+  run(text) {
     const field = get("query")
-    const list = get("match-list")
-    const tab = get("matches-tab")
-    const group = get("group")
-    const dimension = get("group-by")
-    dimension.value = document.body.dataset.group || "path"
-    const filter = get("group-filter")
-    const order = get("order")
     const error = get("query-error")
-    const guide = get("guide")
-    let result, chosen = -1, start = 0, subset = [], buckets = [], visible = [], keys = null
-
-    source.onInspect((file, line, expand) => {
-      if (!result) return []
-      const trace = result.inspect(file.id, line, true)
-      evidence(trace)
-      if (expand) get("evidence").open = true
-      for (const [pos, item] of [...list.children].entries()) {
-        const match = subset[start + pos]
-        if (!match) continue
-        const indexed = index.rows[match.row]
-        const current = indexed.file === file.id && indexed.number === line
-        if (current) chosen = start + pos
-        item.setAttribute("aria-current", String(current))
-      }
-      return trace.marks ?? []
-    })
-
-    function select(i, focus = false) {
-      if (i < 0 || i >= subset.length) return
-      chosen = i
-      if (source.state.mode !== "matches") source.switchList("matches")
-      if (chosen < start || chosen >= start + pageSize) {
-        start = Math.floor(chosen / pageSize) * pageSize
-        renderPage()
-      }
-      const hit = subset[chosen]
-      const line = index.rows[hit.row]
-      source.open(line.file, line.number, result.marks(hit))
-      evidence(result.inspect(line.file, line.number))
-      source.reveal()
-      for (const [pos, item] of [...list.children].entries()) {
-        item.setAttribute("aria-current", String(pos + start === chosen))
-      }
-      const current = list.children[chosen - start]
-      if (focus) current?.focus({preventScroll: true})
-      if (current) current.scrollIntoView({block: "nearest"})
+    field.value = text
+    if (!text.trim()) {
+      this.clear()
+      return
     }
+    try {
+      const {total} = this.engine.search(text)
+      get("match-count").textContent = number(total)
+    } catch (problem) {
+      field.setAttribute("aria-invalid", "true")
+      error.hidden = false
+      error.textContent = problem.message + (this.active ? " · Previous matches are still shown." : "")
+      field.focus()
+      if (Number.isInteger(problem.at)) {
+        const at = decoder.decode(encoder.encode(text).slice(0, problem.at)).length
+        field.setSelectionRange(at, Math.min(text.length, at + 1))
+      }
+      return
+    }
+    this.active = true
+    field.removeAttribute("aria-invalid")
+    error.hidden = true
+    get("matches-tab").hidden = false
+    this.source.switchList("matches")
+    this.#regroup()
+  }
 
-    function renderPage() {
-      const end = Math.min(start + pageSize, subset.length)
-      const entries = subset.slice(start, end).map((hit, i) => {
-        const pos = start + i
-        return card(result.explain(hit), pos === chosen, () => select(pos))
+  clear() {
+    this.active = false
+    this.clearResults()
+    get("query").value = ""
+    get("query").removeAttribute("aria-invalid")
+    get("query-error").hidden = true
+    get("matches-tab").hidden = true
+    get("match-list").replaceChildren()
+    this.source.switchList("files", false)
+    if (this.source.file) this.source.open(this.source.file.path, this.source.line)
+  }
+
+  select(at, focus = false) {
+    if (at < 0 || at >= this.page.total) return
+    if (this.source.mode !== "matches") this.source.switchList("matches")
+    if (at < this.start || at >= this.start + ResultList.#size) this.#load(Math.floor(at / ResultList.#size) * ResultList.#size)
+    this.chosen = at
+    const hit = this.page.hits[at - this.start]
+    const trace = this.engine.trace(hit.path, hit.line)
+    this.source.open(hit.path, hit.line, trace.marks)
+    showEvidence(trace)
+    this.source.reveal()
+    this.#markCurrent(at - this.start)
+    const current = get("match-list").children[at - this.start]
+    if (focus) current.focus({preventScroll: true})
+    current.scrollIntoView({block: "nearest"})
+  }
+
+  #markCurrent(at) {
+    for (const [i, item] of [...get("match-list").children].entries()) item.setAttribute("aria-current", String(i === at))
+  }
+
+  #regroup() {
+    const {groups, missing} = this.engine.groups(get("group-by").value)
+    this.groups = missing ? [...groups, {value: "", lines: missing}].sort((a, b) => b.lines - a.lines) : groups
+    const filter = get("group-filter")
+    filter.hidden = this.groups.length <= 32
+    filter.placeholder = "Filter " + number(this.groups.length) + " group names"
+    filter.value = ""
+    this.#filterGroups()
+  }
+
+  #filterGroups() {
+    const typed = get("group-filter").value
+    const name = group => group.value || "Unclassified"
+    this.listed = this.groups.filter(group => name(group).toLowerCase().includes(typed.toLowerCase()))
+    const exact = this.listed.findIndex(group => typed && group.value === typed)
+    if (exact > 0) this.listed.unshift(...this.listed.splice(exact, 1))
+    const options = [new Option((typed ? "Matching groups" : "All groups") + " (" + number(this.listed.length) + ")", "-1")]
+    for (const [i, group] of this.listed.slice(0, ResultList.#menu).entries()) {
+      options.push(new Option(name(group) + " · " + number(group.lines), String(i)))
+    }
+    if (this.listed.length > ResultList.#menu) {
+      const more = new Option("Filter names to reach " + number(this.listed.length - ResultList.#menu) + " more")
+      more.disabled = true
+      options.push(more)
+    }
+    get("group").replaceChildren(...options)
+    get("group").disabled = !this.listed.length
+    this.#turnTo(0)
+  }
+
+  #load(start) {
+    const one = this.listed[get("group").value]
+    const groups = one ? [one.value] : get("group-filter").value ? this.listed.map(group => group.value) : null
+    this.start = start
+    this.page = this.engine.hits({by: get("group-by").value, groups, order: get("order").value, skip: start, limit: ResultList.#size})
+    const {total, files, hits} = this.page
+    get("result-count").textContent = number(total) + (total === 1 ? " line" : " lines") + " in " + number(files) + (files === 1 ? " file" : " files")
+    get("older").disabled = start === 0
+    get("newer").disabled = start + hits.length >= total
+    get("page-counter").textContent = hits.length ? number(start + 1) + "–" + number(start + hits.length) + " of " + number(total) : "0 lines"
+    get("match-list").replaceChildren(...hits.map((hit, i) => card(hit, () => this.select(start + i))))
+    get("match-list").scrollTop = 0
+    if (!hits.length) get("match-list").append(this.#nothing())
+  }
+
+  #nothing() {
+    const box = element("div", "empty", "")
+    const help = element("button", "small", "See query examples")
+    const filtered = this.groups.length > 0
+    help.addEventListener("click", () => get("guide").showModal())
+    box.append(element("h3", "", filtered ? "No matching groups" : "No matching lines"),
+               element("p", "", filtered ? "Clear the group filter to see every match." : "Try a shorter phrase or clear a filter."), help)
+    return box
+  }
+
+  #turnTo(start) {
+    this.chosen = -1
+    this.#load(start)
+    if (this.page.total) this.select(start)
+    else if (this.source.file) this.source.open(this.source.file.path, this.source.line, [])
+    document.body.dataset.panel = "files"
+  }
+
+  #showSamples(samples) {
+    for (const text of samples) {
+      const sample = element("button", "small", text)
+      sample.type = "button"
+      sample.addEventListener("click", () => {
+        get("guide").close()
+        this.run(text)
       })
-      if (!entries.length) {
-        const box = element("div", "empty", "")
-        const limited = result.hits.length > 0
-        box.append(element("h3", "", limited ? "No matching groups" : "No matching lines"),
-                   element("p", "", limited ? "Clear the group filter to see every match." : "Try a shorter phrase or clear a filter."))
-        const help = element("button", "small", "See query examples")
-        help.addEventListener("click", () => guide.showModal())
-        box.append(help)
-        entries.push(box)
-      }
-      list.replaceChildren(...entries)
-      list.scrollTop = 0
-      get("older").disabled = start === 0
-      get("newer").disabled = end >= subset.length
-      get("page-counter").textContent = end ? number(start + 1) + "–" + number(end) + " of " + number(subset.length) : "0 lines"
+      get("sample-queries").append(sample)
     }
+  }
 
-    function page(position) {
-      start = position
-      chosen = -1
-      renderPage()
-      if (subset.length) select(start)
-      else if (source.state.file) source.open(source.state.file.id, source.state.line, [])
-      document.body.dataset.panel = "files"
-    }
-
-    function apply() {
-      const bucket = visible[Number(group.value)]
-      const selected = bucket ? new Set([bucket.key]) : keys
-      subset = selected ? result.hits.filter(hit => selected.has(facet(index, index.rows[hit.row], dimension.value)))
-        : result.hits.slice()
-      if (order.value === "location") subset.sort((a, b) => a.row - b.row)
-      const files = new Set()
-      for (const hit of subset) files.add(index.rows[hit.row].file)
-      get("result-count").textContent = number(subset.length) + (subset.length === 1 ? " line" : " lines") +
-        " in " + number(files.size) + (files.size === 1 ? " file" : " files")
-      page(0)
-    }
-
-    function filterGroups() {
-      const phrase = filter.value.toLowerCase()
-      visible = phrase ? buckets.filter(item => (item.key || "Unclassified").toLowerCase().includes(phrase)) : buckets
-      if (phrase) {
-        const exact = visible.findIndex(item => item.key === filter.value)
-        if (exact > 0) visible.unshift(visible.splice(exact, 1)[0])
-      }
-      keys = phrase ? new Set(visible.map(item => item.key)) : null
-      const label = phrase ? "Matching groups" : "All groups"
-      const entries = [new Option(label + " (" + number(visible.length) + ")", "-1")]
-      for (const [i, item] of visible.slice(0, 512).entries()) {
-        entries.push(new Option((item.key || "Unclassified") + " · " + number(item.count), String(i)))
-      }
-      if (visible.length > 512) {
-        const more = new Option("Filter names to reach " + number(visible.length - 512) + " more")
-        more.disabled = true
-        entries.push(more)
-      }
-      group.replaceChildren(...entries)
-      group.disabled = visible.length === 0
-      apply()
-    }
-
-    function regroup() {
-      buckets = groups(index, result.hits, dimension.value)
-      filter.hidden = buckets.length <= 32
-      filter.placeholder = "Filter " + number(buckets.length) + " group names"
-      filter.value = ""
-      filterGroups()
-    }
-
-    function clear() {
-      field.value = ""
-      field.removeAttribute("aria-invalid")
-      error.hidden = true
-      tab.hidden = true
-      result = null
-      chosen = -1
-      subset = []
-      buckets = []
-      visible = []
-      keys = null
-      list.replaceChildren()
-      source.switchList("files", false)
-      if (source.state.file) source.open(source.state.file.id, source.state.line)
-    }
-
-    function run() {
-      const text = field.value
-      if (!text.trim()) { clear(); return }
-      try {
-        result = LanternSearch.search(index, text)
-      } catch (problem) {
-        field.setAttribute("aria-invalid", "true")
-        error.hidden = false
-        error.textContent = problem.message
-        if (result) error.append(" · Previous matches are still shown.")
-        field.focus()
-        if (Number.isInteger(problem.at)) {
-          const chars = new TextDecoder().decode(new TextEncoder().encode(text).slice(0, problem.at)).length
-          field.setSelectionRange(chars, Math.min(text.length, chars + 1))
-        }
-        return
-      }
-      field.removeAttribute("aria-invalid")
-      error.hidden = true
-      tab.hidden = false
-      get("match-count").textContent = number(result.hits.length)
-      source.switchList("matches")
-      regroup()
-    }
-
+  #listen() {
+    const field = get("query")
+    const filter = get("group-filter")
     for (const kind of ["def", "ref"]) {
-      get("show-" + kind + "s").addEventListener("click", () => {
-        field.value = kind + ":" + JSON.stringify(get("symbol-name").value)
-        run()
-      })
+      get("show-" + kind + "s").addEventListener("click", () => this.run(kind + ":" + JSON.stringify(get("symbol-name").value)))
     }
-
-    tab.addEventListener("click", () => {
-      source.switchList("matches")
-      if (chosen >= 0) select(chosen)
+    get("matches-tab").addEventListener("click", () => {
+      this.source.switchList("matches")
+      if (this.chosen >= 0) this.select(this.chosen)
       document.body.dataset.panel = "files"
     })
-    order.addEventListener("change", apply)
-    dimension.addEventListener("change", regroup)
-    group.addEventListener("change", apply)
-    filter.addEventListener("input", filterGroups)
+    get("order").addEventListener("change", () => this.#turnTo(0))
+    get("group").addEventListener("change", () => this.#turnTo(0))
+    get("group-by").addEventListener("change", () => this.#regroup())
+    get("older").addEventListener("click", () => this.#turnTo(Math.max(0, this.start - ResultList.#size)))
+    get("newer").addEventListener("click", () => this.#turnTo(this.start + ResultList.#size))
+    filter.addEventListener("input", () => this.#filterGroups())
     filter.addEventListener("keydown", event => {
       if (event.key === "Escape") {
         event.preventDefault()
         filter.value = ""
-        filterGroups()
-      } else if (event.key === "Enter" && subset.length) {
+        this.#filterGroups()
+      } else if (event.key === "Enter" && this.page.total) {
         event.preventDefault()
-        select(0, true)
+        this.select(0, true)
       }
     })
-    get("older").addEventListener("click", () => page(Math.max(0, start - pageSize)))
-    get("newer").addEventListener("click", () => page(start + pageSize))
     get("find").addEventListener("submit", event => {
       event.preventDefault()
-      run()
-      if (error.hidden) field.blur()
+      this.run(field.value)
+      if (get("query-error").hidden) field.blur()
     })
-    field.addEventListener("input", () => {
-      if (!field.value) clear()
-    })
+    field.addEventListener("input", () => { if (!field.value) this.clear() })
     field.addEventListener("keydown", event => {
-      if (event.key === "Escape") { event.preventDefault(); clear() }
-      if (event.key === "ArrowDown" && subset.length) {
+      if (event.key === "Escape") {
         event.preventDefault()
-        select(chosen < 0 ? 0 : chosen, true)
+        this.clear()
+      } else if (event.key === "ArrowDown" && this.page.total) {
+        event.preventDefault()
+        this.select(Math.max(this.chosen, 0), true)
       }
     })
-    get("help-open").addEventListener("click", () => guide.showModal())
-    get("help-close").addEventListener("click", () => guide.close())
-    for (const text of samples(index)) {
-      const sample = element("button", "small", text)
-      sample.type = "button"
-      sample.addEventListener("click", () => { guide.close(); field.value = text; run() })
-      get("sample-queries").append(sample)
-    }
-    document.addEventListener("keydown", event => {
-      if (guide.open || event.altKey || event.metaKey || event.ctrlKey ||
-          event.target.matches("input, textarea, select")) return
-      if (event.key === "/") {
-        event.preventDefault()
-        field.focus()
-        field.select()
-      }
-      if (event.key === "?") guide.showModal()
-      if (event.key === "g" && source.state.file) {
-        document.body.dataset.panel = "source"
-        get("go-line").focus()
-        get("go-line").select()
-      }
-      if (event.key === "j" || event.key === "ArrowDown" && list.contains(event.target)) {
-        event.preventDefault()
-        select(chosen + 1, true)
-      }
-      if (event.key === "k" || event.key === "ArrowUp" && list.contains(event.target)) {
-        event.preventDefault()
-        select(chosen - 1, true)
-      }
-    })
-    if (index.initial) {
-      field.value = index.initial
-      run()
-    }
+    get("help-open").addEventListener("click", () => get("guide").showModal())
+    get("help-close").addEventListener("click", () => get("guide").close())
+    document.addEventListener("keydown", event => this.#press(event))
   }
 
-  return {mount, groups}
-})()
+  #press(event) {
+    const {key, target} = event
+    if (get("guide").open || event.altKey || event.metaKey || event.ctrlKey || target.matches("input, textarea, select")) return
+    const listed = get("match-list").contains(target)
+    if (key === "/") {
+      event.preventDefault()
+      get("query").focus()
+      get("query").select()
+    } else if (key === "?") get("guide").showModal()
+    else if (key === "g" && this.source.file) {
+      event.preventDefault()
+      document.body.dataset.panel = "source"
+      get("go-line").focus()
+      get("go-line").select()
+    } else if (key === "j" || key === "ArrowDown" && listed) {
+      event.preventDefault()
+      this.select(this.chosen + 1, true)
+    } else if (key === "k" || key === "ArrowUp" && listed) {
+      event.preventDefault()
+      this.select(this.chosen - 1, true)
+    }
+  }
+}

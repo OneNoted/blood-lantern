@@ -1,0 +1,186 @@
+namespace lantern
+
+@derive(std.Json)
+pub struct Results {
+    pub total: u64
+    pub skipped: u64
+    pub lines: u64
+    pub words: u64
+    pub plan: str
+    pub hits: Vec<LineReport>
+}
+
+@derive(std.Json)
+pub struct LineReport {
+    pub path: str
+    pub line: u64
+    pub score: u64
+    pub start: u64
+    pub end: u64
+    pub origin: u64
+    pub bytes: u64
+    pub words: u64
+    pub offset: u64
+    pub snippet: str
+    pub spans: Vec<Span>
+    pub fenced: bool
+    @std.Json(omit_empty: true)
+    pub scope: Option<ScopeReport>
+    pub proof: Vec<ProofReport>
+    @std.Json(omit_empty: true)
+    pub before: Vec<TextRow>
+    @std.Json(omit_empty: true)
+    pub after: Vec<TextRow>
+}
+
+@derive(std.Json)
+pub struct ScopeReport {
+    pub kind: str
+    pub name: str
+    pub qualified: str
+    pub from: u64
+    pub to: u64
+    @std.Json(omit_empty: true)
+    pub public: Option<bool>
+    @std.Json(omit_empty: true)
+    pub level: Option<u64>
+    @std.Json(omit_empty: true)
+    pub version: Option<str>
+}
+
+@derive(std.Json)
+pub struct ProofReport { pub name: str, pub count: u64, pub lines: u64, pub rarity: u64, pub boost: u64, pub points: u64 }
+
+@derive(std.Json)
+pub struct TextRow { pub line: u64, pub origin: u64, pub bytes: u64, pub text: str }
+
+fn TextRow.new(text: str, line: TextLine, limit: u64) -> TextRow {
+    let end = text.floor_char_boundary(line.origin + std.num.min(line.size, limit))
+    TextRow { line: line.number, origin: line.origin, bytes: line.size, text: text[line.origin..end].clone() }
+}
+
+@derive(Copy, std.Default)
+pub struct Page { pub skip: u64, pub limit: u64, pub context: u64 }
+
+pub const SNIPPET_BYTES: u64 = 144
+
+pub fn Library.search(library: Library, query: Query, page: Page) -> Results fails { Error } {
+    let found = library.find(query.clone())?
+    library.results(found, found.hits, page)?
+}
+
+pub fn Library.results(library: Library, found: Findings, hits: [Hit], page: Page) -> Results fails { Error } {
+    let start = std.num.min(page.skip, hits.len())
+    let end = std.num.min(start.saturating_add(page.limit), hits.len())
+    Results {
+        total: hits.len(), skipped: start, lines: found.corpus.lines, words: found.corpus.words, plan: found.query.plan(),
+        hits: library.describe(found, hits[start..end], page.context)?,
+    }
+}
+
+priv fn Library.describe(library: Library, found: Findings, hits: [Hit], context: u64) -> Vec<LineReport> fails { Error } {
+    let reports: Vec<Option<LineReport>> = [.None for _ in 0..hits.len()]
+    for number in 0..library.len() {
+        if !hits.any({ hit => hit.pack == number }) { continue }
+        library.with_pack(number) { index =>
+            for i in 0..hits.len() {
+                if hits[i].pack != number { continue }
+                let report = index.report_hit(found, hits[i])
+                if context > 0 { index.add_context(mut report, context) }
+                reports[i] = .Some(report)
+            }
+        }?
+    }
+    let ordered: Vec<LineReport> = []
+    for report in move reports { if move report is .Some(report) { ordered.push(report) } }
+    ordered
+}
+
+fn Index.report_hit(index: Index, found: Findings, hit: Hit) -> LineReport {
+    let weights = found.corpus.weights(found.query)
+    let report = index.report_line(index.lines[hit.row], found.query, hit, found.proofs_of(hit))
+    report.proof = [ProofReport.new(proof, found, weights[proof.clause]) for proof in found.proofs_of(hit)]
+    report
+}
+
+priv fn ProofReport.new(proof: Proof, found: Findings, weight: Weight) -> ProofReport {
+    ProofReport {
+        name: found.query.clauses[proof.clause].clause.show(), count: proof.count, lines: found.corpus.lines_with[proof.clause],
+        rarity: weight.rarity, boost: weight.boost, points: proof.points,
+    }
+}
+
+fn Index.report_line(index: Index, line: Line, query: Query, hit: Hit, proofs: [Proof]) -> LineReport {
+    let text = index.text(line)
+    let shown = excerpt(text, hit.best)
+    LineReport {
+        path: index.path(line).to_owned(), line: line.number, score: hit.score, start: hit.best.start, end: hit.best.end,
+        origin: line.origin, bytes: line.size, words: line.words, offset: shown.start, snippet: text[shown.start..shown.end].clone(),
+        spans: clip(index.marks(query, hit.row, proofs), shown), fenced: line.fenced,
+        scope: if index.scope_of(line) is .Some(scope) { .Some(scope.report()) } else { .None },
+        proof: [], before: [], after: [],
+    }
+}
+
+pub fn Index.marks(index: Index, query: Query, row: u64, proofs: [Proof]) -> Vec<Span> {
+    let spans: Vec<Span> = []
+    for proof in proofs {
+        for posting in index.occurrences(query.clauses[proof.clause].clause, .Only(row)) { spans.push(posting.span()) }
+    }
+    spans.sort()
+    let merged: Vec<Span> = []
+    for span in spans {
+        let last = merged.len()
+        if last > 0 && span.start <= merged[last - 1].end { merged[last - 1].end = std.num.max(merged[last - 1].end, span.end) }
+        else { merged.push(span) }
+    }
+    merged
+}
+
+priv fn clip(spans: [Span], shown: Span) -> Vec<Span> {
+    [Span { start: std.num.max(span.start, shown.start), end: std.num.min(span.end, shown.end) } for span in spans
+        if span.end > shown.start && span.start < shown.end]
+}
+
+pub fn excerpt(text: str, best: Span) -> Span {
+    if text.len() <= SNIPPET_BYTES { return Span { start: 0, end: text.len() } }
+    let lead = std.num.min(SNIPPET_BYTES.saturating_sub(best.width()), 48)
+    let start = std.num.min(best.start.saturating_sub(lead), text.len() - SNIPPET_BYTES)
+    let end = text.floor_char_boundary(start + SNIPPET_BYTES)
+    while !text.is_char_boundary(start) { start += 1 }
+    Span { start, end }
+}
+
+pub fn Scope.report(scope: Scope) -> ScopeReport {
+    let report = ScopeReport {
+        kind: scope.kind.name(), name: scope.name.clone(), qualified: scope.qualified.clone(), from: scope.first, to: scope.last,
+        public: .None, level: .None, version: .None,
+    }
+    match scope.detail {
+        .Declaration(public) => { report.public = .Some(public) },
+        .Section { level, version } => {
+            report.level = .Some(level)
+            report.version = version.clone()
+        },
+    }
+    report
+}
+
+priv fn Index.add_context(index: Index, mut report: LineReport, radius: u64) {
+    let file = index.find_source(report.path) ?? return
+    let text: view str = index.sources[file].text
+    let start = report.origin
+    for back in 1..=radius {
+        if start == 0 { break }
+        let end = start - 1
+        start = text.rskip_bytes(end) { byte => byte != '\n' }
+        let above = TextCursor { at: start, number: report.line - back - 1 }
+        if next_line(text, mut above) is .Some(line) { report.before.push(TextRow.new(text, line, SNIPPET_BYTES)) }
+    }
+    report.before.reverse()
+    let cursor = TextCursor { at: report.origin, number: report.line - 1 }
+    let _ = next_line(text, mut cursor)
+    for _ in 0..radius {
+        if next_line(text, mut cursor) is .Some(line) { report.after.push(TextRow.new(text, line, SNIPPET_BYTES)) }
+    }
+}

@@ -1,0 +1,92 @@
+namespace lantern
+
+priv fn shelf() -> Index fails { Error } {
+    index_of([
+        ("logs/east.TXT", "red red red\n\nblue rail\nred rail\n"), ("manual.west/annex.md", "red blue\nblue rail\n---\ngold"), ("index", "\n"),
+    ])?
+}
+
+test "AND, OR and NOT combine lines" {
+    let index = shelf()?
+    for (query, expected) in [
+        ("red OR blue", "0 1 2 3 4"), ("red blue", "3"), ("red rail OR gold", "2 5"), ("NOT (blue OR rail)", "0 5"),
+        ("NOT (NOT red AND NOT blue)", "0 1 2 3 4"), ("red NOT red", ""), ("red OR NOT red", "0 1 2 3 4 5"), ("NOT unknown", "0 1 2 3 4 5"),
+    ] { assert rows(index, query)? == expected }
+    assert rows(Index {}, "NOT red")? == ""
+}
+
+test "filters look at the file and at the line number in it" {
+    let index = shelf()?
+    for (query, expected) in [
+        ("*", "0 1 2 3 4 5"), ("line:2..3", "1 4"), ("path:east line:4 OR ext:md line:1", "2 3"), ("path:EAST", ""), ("ext:TXT NOT blue", "0 2"),
+        ("NOT ext:md NOT ext:txt", ""), ("path:\"manual.west/annex\" blue", "3 4"),
+    ] { assert rows(index, query)? == expected }
+}
+
+test "a project is the first folder and nothing similar to it" {
+    let paths = ["one/src/a.txt", "one/test/b.txt", "one-old/c.txt", "two/one/d.txt", "ONE/a.txt", "with spaces/file.txt", "top.txt", "/tmp/entry.txt"]
+    let index = Index {}
+    for path in paths { index.add(Source { path: path.clone(), text: "signal" })? }
+    for (query, expected) in [
+        ("project:one", "0 1"), ("project:ONE", "4"), ("project:\"with spaces\"", "5"), ("project:.", "6"), ("project:/", "7"), ("NOT project:one", "2 3 4 5 6 7"),
+    ] { assert rows(index, query)? == expected }
+}
+
+test "only branches that hold and are not negated count as evidence" {
+    let index = shelf()?
+    let first = index.match_query(Query.parse("(red AND gold) OR blue OR BLUE")?)
+    assert first.rows().to_vec() == [1, 3, 4]
+    assert first.evidence[0].is_empty() && first.evidence[1].is_empty() && first.evidence[2].to_vec() == [1, 3, 4]
+    let double = index.match_query(Query.parse("NOT NOT blue OR NOT gold")?)
+    assert double.evidence[0].to_vec() == [1, 3, 4] && double.evidence[1].is_empty()
+    assert index.match_query(Query.parse("path:east OR line:4")?).evidence[0].is_empty()
+}
+
+test "phrases overlap, skip punctuation and end with the line" {
+    let index = index_of([("a", "echo_echo, ECHO\nEcho alone echo"), ("b", "echo")])?
+    let echo = Query.parse("\"echo echo\"")?.clauses[0].clause.clone()
+    assert index.occurrences(echo, .Every) == [place(0, 0, 0, 9), place(0, 1, 5, 15)]
+    let twice = index.match_query(Query.parse("\"echo echo\"")?).hits[0][0]
+    assert twice.count == 2 && twice.first == Span { start: 0, end: 9 }
+    for query in ["\"echo echo echo echo\"", "\"echo echo alone\"", "\"alone missing\""] { assert rows(index, query)? == "" }
+}
+
+test "a phrase is found from its rarest word" {
+    let index = index_of([("a", "red-red | green RED\nGreen red\nred blue red")])?
+    assert index.occurrences(.Text(.Phrase(["red", "blue", "red"])), .Every) == [place(2, 0, 0, 12)]
+    assert index.occurrences(.Text(.Phrase(["red", "green"])), .Every) == [place(0, 1, 4, 15)]
+    assert index.occurrences(.Text(.Phrase(["red"])), .Only(1)) == [place(1, 1, 6, 9)]
+}
+
+test "a prefix stands for every word that begins with it" {
+    let index = index_of([("book", "train travel tram trace train\nstation\ntracked train\ntram\n")])?
+    for (query, expected) in [("tr*", "0 2 3"), ("tr* NOT tram", "2"), ("NOT tr*", "1"), ("travel* AND train", "0"), ("trackx*", "")] {
+        assert rows(index, query)? == expected
+    }
+    assert index.match_query(Query.parse("tr*")?).hits[0][0].count == 5
+    let many = std.text.join(["zone$i" for i in 0..500], " ")
+    assert rows(index_of([("a", many)])?, "zo*")? == "0"
+}
+
+priv fn sidings() -> Index fails { Error } {
+    index_of([("track", "lamp box\nbox lamp\nlamp next to box\nlamp red box\n"), ("door", "signal box near exit\nexit by signal box\nexit\nbox\n")])?
+}
+
+test "a gap counts the words between two operands on one line" {
+    let index = sidings()?
+    for (query, expected) in [
+        ("lamp BEFORE/0 box", "0"), ("lamp BEFORE/1 box", "0 3"), ("lamp NEAR/1 box", "0 1 3"), ("box NEAR/2 lamp", "0 1 2 3"),
+        ("box BEFORE/2 lamp", "1"), ("box BEFORE/64 exit", "4"), ("NOT box NEAR/64 exit", "0 1 2 3 6 7"),
+        ("line:2 (box NEAR/0 lamp OR exit)", "1 5"), ("\"signal box\" BEFORE/0 exit", ""), ("\"signal box\" BEFORE/1 ex*", "4"),
+        ("ex* NEAR/1 \"signal box\"", "4 5"), ("box NEAR/3 \"signal box\"", ""),
+    ] { assert rows(index, query)? == expected }
+}
+
+test "each starting word has one window, the shortest" {
+    let index = index_of([("a", "a a a a\na b b a b\na b a b\n")])?
+    let twice = index.match_query(Query.parse("a NEAR/4 a")?).hits[0][0]
+    assert twice.count == 3 && twice.first == Span { start: 0, end: 3 }
+    let either = index.match_query(Query.parse("a NEAR/2 b")?).hits[0].clone()
+    assert [hits.count for hits in either] == [4, 3]
+    assert rows(index, "a-a BEFORE/0 a-a")? == "0" && rows(index, "a-b NEAR/0 b-a")? == "1" && rows(index, "a NEAR/0 a-b")? == "2"
+}

@@ -1,0 +1,25 @@
+namespace lantern.reader
+
+@derive(std.Json)
+pub struct Settings { pub title: str, pub query: str, pub group: str }
+
+pub fn write_page(settings: Settings, snapshot: [u8]) -> Vec<u8> {
+    let page = unpack(TEMPLATE)
+    page.push_str("<script id=\"settings\" type=\"application/json\">${std.json.encode(settings).replace("<", "\\u003c")}</script>\n")
+    push_data(mut page, "snapshot", snapshot)
+    page.push_str("</body></html>\n")
+    page
+}
+
+fn push_data(mut page: Vec<u8>, id: str, data: [u8]) {
+    page.push_str("<script id=\"$id\" type=\"application/octet-stream\">")
+    page.push_str(pack(data))
+    page.push_str("</script>\n")
+}
+
+fn pack(data: [u8]) -> str { std.enc.base64_str(std.compress.deflate.deflate_zlib_level(data, 6), .Standard) }
+
+fn unpack(text: str) -> Vec<u8> {
+    let packed = std.enc.base64_decode_vec(text, .Standard) ?? []
+    std.compress.deflate.inflate_zlib(packed, std.compress.deflate.Options.default()) ?? []
+}

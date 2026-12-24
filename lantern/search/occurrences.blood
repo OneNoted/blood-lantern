@@ -1,0 +1,101 @@
+namespace lantern
+
+@derive(Copy)
+pub enum Rows { Every, Only { row: u64 } }
+
+priv fn Rows.narrow(rows: Rows, postings: [Posting]) -> [Posting] from { postings } {
+    match rows {
+        .Every => postings,
+        .Only(row) => in_row(postings, row),
+    }
+}
+
+priv fn postings_of(map: Map<str, Vec<Posting>>, name: str, rows: Rows) -> Option<[Posting]> {
+    if map.get_view(name) is .Some(postings) { .Some(rows.narrow(postings.view_of())) } else { .None }
+}
+
+priv fn push_postings(mut found: Vec<Posting>, map: Map<str, Vec<Posting>>, name: str, rows: Rows) {
+    if postings_of(map, name, rows) is .Some(postings) { for posting in postings { found.push(posting) } }
+}
+
+pub fn Index.occurrences(index: Index, clause: Clause, rows: Rows) -> Vec<Posting> {
+    let found: Vec<Posting> = []
+    match clause {
+        .Text(term) => return index.term_occurrences(term, rows),
+        .Near { first, second, gap, ordered } => {
+            let left = index.term_occurrences(first, rows)
+            let right = index.term_occurrences(second, rows)
+            found = windows(left, first.width(), right, gap)
+            if !ordered && first != second { found.append_move(windows(right, second.width(), left, gap)) }
+        },
+        .Symbol { name, role } => {
+            if !(role is .Reference) { push_postings(mut found, index.definitions, name, rows) }
+            if !(role is .Definition) { push_postings(mut found, index.references, name, rows) }
+        },
+        _ => {},
+    }
+    found.sort()
+    if clause is .Near { .. } { found.dedup_by { a, b => a.row() == b.row() && a.word() == b.word() } }
+    found
+}
+
+priv fn Index.term_occurrences(index: Index, term: Term, rows: Rows) -> Vec<Posting> {
+    match term {
+        .Phrase(words) => index.phrase_occurrences(words, rows),
+        .Prefix(stem) => {
+            let found: Vec<Posting> = []
+            index.words.for_each { word, postings =>
+                if word.starts_with(stem) { for posting in rows.narrow(postings.view_of()) { found.push(posting) } }
+            }
+            found.sort()
+            found
+        },
+    }
+}
+
+priv fn Index.phrase_occurrences(index: Index, words: [str], rows: Rows) -> Vec<Posting> {
+    let rarest: u64 = 0
+    let fewest = std.u64.MAX
+    for i in 0..words.len() {
+        let count = (postings_of(index.words, words[i], rows) ?? return []).len()
+        if count < fewest {
+            rarest = i
+            fewest = count
+        }
+    }
+    let found: Vec<Posting> = []
+    for anchor in postings_of(index.words, words[rarest], rows) ?? return [] {
+        if index.phrase_around(words, rarest, anchor) is .Some(whole) { found.push(whole) }
+    }
+    found
+}
+
+priv fn Index.phrase_around(index: Index, words: [str], known: u64, anchor: Posting) -> Option<Posting> {
+    if anchor.word() < known { return .None }
+    let start = anchor.word() - known
+    let span = anchor.span()
+    for i in 0..words.len() {
+        if i == known { continue }
+        let postings = postings_of(index.words, words[i], .Only(anchor.row())) ?? return .None
+        let at = postings.partition_point { p => p.word() < start + i }
+        if at == postings.len() || postings[at].word() != start + i { return .None }
+        if i == 0 { span.start = postings[at].span().start }
+        if i + 1 == words.len() { span.end = postings[at].span().end }
+    }
+    .Some(Posting.new(anchor.row(), start, span))
+}
+
+priv fn windows(left: [Posting], width: u64, right: [Posting], gap: u64) -> Vec<Posting> {
+    let found: Vec<Posting> = []
+    let next: u64 = 0
+    for a in left {
+        let after = a.word() + width
+        while next < right.len() && (right[next].row() < a.row() || right[next].row() == a.row() && right[next].word() < after) { next += 1 }
+        if next == right.len() { break }
+        let b = right[next]
+        if b.row() == a.row() && b.word() <= after + gap {
+            found.push(Posting.new(a.row(), a.word(), Span { start: a.span().start, end: b.span().end }))
+        }
+    }
+    found
+}

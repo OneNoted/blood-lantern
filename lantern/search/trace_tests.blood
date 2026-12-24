@@ -1,0 +1,59 @@
+namespace lantern
+
+priv fn trace(files: [(str, str)], query: str, path: str, line: u64) -> Trace fails { Error } {
+    let library = library_of(files)?
+    library.trace(library.find(Query.parse(query)?)?, path, line)?
+}
+
+test "a word can be present and still earn nothing" {
+    let files = [("signal", "lamp lamp and key\nlamp\nkey")]
+    let matched = trace(files, "(lamp AND missing) OR key", "signal", 1)?
+    assert matched.status is .Matched && [step.value for step in matched.steps] == [true, false, false, true, true]
+    assert [fact.points for fact in matched.clauses] == [0, 0, matched.source.score] && matched.source.score > 0
+    assert [fact.count for fact in matched.clauses] == [.Some(2), .Some(0), .Some(1)]
+    assert matched.clauses[2].first == .Some(Span { start: 14, end: 17 }) && matched.clauses[2].at == 23
+    let excluded = trace(files, "(lamp AND missing) OR key", "signal", 2)?
+    assert excluded.status is .Excluded && excluded.source.proof.is_empty() && excluded.clauses[0].present
+}
+
+test "negations are followed through the whole expression" {
+    let files = [("x", "train lamp\nlamp hall\ntrain")]
+    let accepted = trace(files, "NOT (NOT lamp OR hall) OR NOT NOT lamp", "x", 1)?
+    assert [step.value for step in accepted.steps] == [true, false, false, false, true, true, false, true, true]
+    assert [step.text.clone() for step in accepted.steps][1..4].to_vec() == ["NOT #0", "text=\"hall\"", "#1 OR #2"]
+    assert accepted.clauses.len() == 2 && accepted.source.proof.len() == 1
+    assert trace(files, "NOT hall", "x", 3)?.source.score == 0
+}
+
+test "lines without words are neither matched nor excluded" {
+    let files = [("empty", ""), ("first", "a\nb\nc\n"), ("last", "\r\n-\r\nlamp\r\n!!!\n\n")]
+    for line in [1u64, 2, 4, 5] {
+        let nothing = trace(files, "NOT key", "last", line)?
+        assert nothing.status is .Unindexed && nothing.steps.is_empty() && nothing.source.line == line
+    }
+    assert trace(files, "*", "last", 4)?.source.origin == 11
+    assert trace(files, "line:3", "last", 3)?.status is .Matched
+    let missing: Vec<(str, u64, str)> = [
+        ("empty", 1, "empty has no line 1"), ("last", 6, "has no line 6"), ("absent", 1, "no source is called absent"), ("first", 0, "no line 0"),
+    ]
+    for (path, line, reason) in missing {
+        assert failure(try trace(files, "*", path, line)).contains(reason)
+    }
+}
+
+test "every kind of filter shows whether it held" {
+    let files = [("yard/README.md", "# v1.2.3\n\n## Repairs\nsignal box lamp\n")]
+    let held = trace(files, "section:Repairs version:1.2.3 kind:prose line:4 project:yard path:README ext:md si* BEFORE/1 lamp", "yard/README.md", 4)?
+    assert held.status is .Matched && held.clauses.len() == 8 && held.clauses.all { fact => fact.present }
+    assert held.marks == [Span { start: 0, end: 15 }]
+    let missed = trace(files, "ext:txt OR project:other OR section:unknown OR line:2", "yard/README.md", 4)?
+    assert !missed.clauses.any { fact => fact.present }
+}
+
+test "a trace and a search agree on the score of a line far down" {
+    let library = library_of([("yard", "light\n".repeat(123))])?
+    let found = library.find(Query.parse("light OR train")?)?
+    let last = library.trace(found, "yard", 123)?
+    assert last.source.score == library.results(found, found.hits, page(1))?.hits[0].score
+    assert last.clauses[0].lines == .Some(123)
+}

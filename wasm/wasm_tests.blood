@@ -1,0 +1,33 @@
+namespace lantern.wasm
+
+priv fn reply_after(mut session: Session, request: str) -> str {
+    session.answer(std.bytes.of_str(request))
+    session.reply.clone()
+}
+
+test "a page can index files, search them and turn pages" {
+    let session = Session.open([])
+    assert session.reply.contains("not a Lantern snapshot")
+    let opened = reply_after(mut session, "{\"ask\":\"read\",\"sources\":[{\"path\":\"a.md\",\"text\":\"# Yard\\nblue lamp\\n\\nlamp\"},{\"path\":\"b.txt\",\"text\":\"lamp\"}]}")
+    assert opened.contains("\"files\":[{\"path\":\"a.md\",\"lines\":4,\"words\":4,\"bytes\":22}")
+    assert opened.contains("\"samples\":[\"lamp\",\"lamp OR blue\",\"*\"]")
+    assert reply_after(mut session, "{\"ask\":\"search\",\"query\":\"lamp\"}") == "{\"total\":3,\"plan\":\"text=\\\"lamp\\\"\"}"
+    assert reply_after(mut session, "{\"ask\":\"groups\",\"by\":\"kind\"}").contains("\"missing\":1,\"distinct\":1")
+    let page = reply_after(mut session, "{\"ask\":\"hits\",\"by\":\"kind\",\"groups\":[\"prose\"],\"order\":\"location\",\"skip\":1,\"limit\":5}")
+    assert page.starts_with("{\"total\":2,\"files\":1,\"hits\":[{\"path\":\"a.md\",\"line\":4,")
+    assert reply_after(mut session, "{\"ask\":\"hits\",\"by\":\"kind\",\"groups\":[\"\"],\"order\":\"score\",\"skip\":0,\"limit\":5}").contains("b.txt")
+    assert reply_after(mut session, "{\"ask\":\"text\",\"path\":\"a.md\",\"from\":2,\"count\":2}") ==
+        "[{\"line\":2,\"origin\":7,\"bytes\":9,\"text\":\"blue lamp\"},{\"line\":3,\"origin\":17,\"bytes\":0,\"text\":\"\"}]"
+    assert reply_after(mut session, "{\"ask\":\"trace\",\"path\":\"a.md\",\"line\":1}").starts_with("{\"status\":\"excluded\"")
+}
+
+test "a mistake is answered and the last search stays" {
+    let session = Session.open([])
+    let _ = reply_after(mut session, "{\"ask\":\"read\",\"sources\":[{\"path\":\"a\",\"text\":\"lamp\"}]}")
+    assert reply_after(mut session, "{\"ask\":\"trace\",\"path\":\"a\",\"line\":1}") == "{\"error\":\"there is no query yet\",\"at\":0}"
+    let _ = reply_after(mut session, "{\"ask\":\"search\",\"query\":\"lamp\"}")
+    assert reply_after(mut session, "{\"ask\":\"search\",\"query\":\"lamp OR\"}") == "{\"error\":\"expected a word, phrase or group\",\"at\":7}"
+    assert reply_after(mut session, "{\"ask\":\"trace\",\"path\":\"a\",\"line\":1}").starts_with("{\"status\":\"matched\"")
+    assert reply_after(mut session, "{\"ask\":\"text\",\"path\":\"b\",\"from\":1,\"count\":1}") == "{\"error\":\"no source is called b\",\"at\":null}"
+    assert reply_after(mut session, "{\"ask\":\"dance\"}").contains("the request cannot be read")
+}

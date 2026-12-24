@@ -1,0 +1,122 @@
+namespace lantern
+
+pub struct Entry {
+    pub source: Source
+    pub totals: Totals
+    pub postings: Vec<u8>
+}
+
+pub fn Entry.encode(move source: Source) -> Entry fails { Error } {
+    let index = Index {}
+    index.add_words(move source)?
+    let postings: Vec<u8> = []
+    let word_ids: Vec<u64> = []
+    let words: u64 = 0
+    let last: u64 = 0
+    for line in index.lines {
+        (line.number - last).pack(mut postings.items)
+        line.words.pack(mut postings.items)
+        word_ids.push(words)
+        words += line.words
+        last = line.number
+    }
+    index.words.len().pack(mut postings.items)
+    index.words.for_each { _, places => pack_places(places, word_ids, mut postings) }
+    Entry { source: std.mem.replace(mut index.sources[0], Source { path: "", text: "" }), totals: index.totals, postings }
+}
+
+priv fn pack_places(places: [Posting], word_ids: [u64], mut out: Vec<u8>) {
+    places.len().pack(mut out.items)
+    let usual = places[0].span().width()
+    let last: u64 = 0
+    for i in 0..places.len() {
+        let span = places[i].span()
+        let id = word_ids[places[i].row()] + places[i].word() + 1
+        let spelled = i == 0 || span.width() != usual
+        (id - last).pack(mut out.items)
+        ((span.start << 1) | if spelled { 1 } else { 0 }).pack(mut out.items)
+        if spelled { span.width().pack(mut out.items) }
+        last = id
+    }
+}
+
+pub fn Entry.verify(entry: Entry) fails { Error } {
+    let fresh = Entry.encode(entry.source.clone())?
+    if fresh.totals != entry.totals || fresh.postings != entry.postings {
+        fail .Source { path: entry.source.path.clone(), reason: "its postings do not belong to its text" }
+    }
+}
+
+pub fn Entry.index(entry: Entry) -> Index fails { Error } {
+    let index = Index {}
+    index.load(entry.clone())?
+    index
+}
+
+pub fn Index.load(mut index: Index, move entry: Entry) fails { Error } {
+    let totals = index.totals.plus(entry.totals)
+    totals.check("one index", PACK_LIMIT)?
+    if index.find_source(entry.source.path) is .Some(_) { fail .Repeated(entry.source.path) }
+    index.read_postings(entry) catch {
+        std.Malformed { .. } => fail .Source { path: entry.source.path.clone(), reason: "its postings are damaged" },
+    }
+    index.totals = totals
+    index.sources.push(entry.source)
+    index.read_outline(index.sources.len() - 1)
+}
+
+priv fn Index.read_postings(mut index: Index, entry: Entry) fails { std.Malformed } {
+    let bytes = entry.postings.view_of()
+    let r = bind.reader(bytes) ?? fail std.Malformed { at: 0 }
+    let places = index.read_lines(entry, mut r)?
+    for _ in 0..bind.unsigned(bytes, mut r, entry.totals.words)? { index.read_places(entry, mut places, mut r)? }
+    bind.finished(bytes, r)?
+    for i in 0..places.len() {
+        let span = places[i].span()
+        let follows = places[i].word() == 0 || places[i - 1].span().end < span.start
+        if span.width() == 0 || !follows { fail std.Malformed { at: r.at } }
+    }
+}
+
+priv fn Index.read_lines(mut index: Index, entry: Entry, mut r: bind.Reader) -> Vec<Posting> fails { std.Malformed } {
+    let places: Vec<Posting> = []
+    let cursor = TextCursor {}
+    for _ in 0..entry.totals.lines {
+        let gap = bind.unsigned(entry.postings, mut r, entry.source.text.len())?
+        let words = bind.unsigned(entry.postings, mut r, entry.totals.words - places.len())?
+        let line: Option<TextLine> = .None
+        for _ in 0..gap { line = next_line(entry.source.text, mut cursor) }
+        let .Some(line) = line else { fail std.Malformed { at: r.at } }
+        if words == 0 || line.size > LINE_BYTES { fail std.Malformed { at: r.at } }
+        let row = index.lines.len()
+        index.lines.push(Line { file: index.sources.len(), number: line.number, origin: line.origin, size: line.size, words })
+        for word in 0..words { places.push(Posting.new(row, word, Span { start: 0, end: 0 })) }
+    }
+    if places.len() != entry.totals.words { fail std.Malformed { at: r.at } }
+    places
+}
+
+priv fn Index.read_places(mut index: Index, entry: Entry, mut places: Vec<Posting>, mut r: bind.Reader) fails { std.Malformed } {
+    let count = bind.unsigned(entry.postings, mut r, places.len())?
+    if count == 0 { fail std.Malformed { at: r.at } }
+    let id: u64 = 0
+    let usual: u64 = 0
+    let slot: u64 = 0
+    for i in 0..count {
+        id += bind.unsigned(entry.postings, mut r, places.len() - id)?
+        let tag = bind.unsigned(entry.postings, mut r, 2 * LINE_BYTES + 1)?
+        let width = if tag & 1 == 1 { bind.unsigned(entry.postings, mut r, LINE_BYTES)? } else { usual }
+        if id == 0 || places[id - 1].span().width() > 0 { fail std.Malformed { at: r.at } }
+        let line = index.lines[places[id - 1].row()]
+        let span = Span { start: tag >> 1, end: (tag >> 1) + width }
+        let from = line.origin + span.start
+        let text = entry.source.text
+        if width == 0 || span.end > line.size || !text.is_char_boundary(from) || !text.is_char_boundary(from + width) { fail std.Malformed { at: r.at } }
+        places[id - 1] = Posting.new(places[id - 1].row(), places[id - 1].word(), span)
+        if i == 0 {
+            usual = width
+            slot = index.words.ensure(std.text.lower(text[from..from + width]), [])
+        }
+        index.words.push_at(slot, places[id - 1])
+    }
+}

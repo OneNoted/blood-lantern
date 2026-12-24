@@ -1,0 +1,25 @@
+namespace lantern
+
+pub enum Error {
+    Query { at: u64, reason: str }
+    Source { path: str, reason: str }
+    Snapshot { at: u64, reason: str }
+    Unordered { path: str }
+    Repeated { path: str }
+    Missing { path: str }
+    NoLine { path: str, line: u64 }
+    TooLarge { reason: str }
+}
+
+pub fn Error.message(e: Error) -> str {
+    match e {
+        .Query { at, reason } => "query byte ${at + 1}: $reason",
+        .Source { path, reason } => "$path: $reason",
+        .Snapshot { at, reason } => "the snapshot is damaged at byte $at: $reason",
+        .Unordered(path) => "the snapshot is damaged: $path is out of order",
+        .Repeated(path) => "$path is there twice",
+        .Missing(path) => "no source is called $path",
+        .NoLine { path, line } => "$path has no line $line",
+        .TooLarge(reason) => reason.clone(),
+    }
+}

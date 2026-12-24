@@ -1,0 +1,117 @@
+namespace lantern.cli
+
+priv const READ_LIMIT: u64 = 4_194_305
+
+@derive(cli.Command)
+struct Selection {
+    @cli.Command(value_name: "LIST", delimiter: ",", help: "Keep only files with these extensions, such as md,txt")
+    ext: Vec<str>
+    @cli.Command(value_name: "FOLDER", help: "Keep only these top-level folders, or . for files outside any")
+    project: Vec<str>
+}
+
+fn open_snapshot(path: str) -> lantern.Snapshot needs { std.sys.Fs } fails { lantern.Error, std.sys.IoError } {
+    lantern.Snapshot.open(read_file(path, lantern.SNAPSHOT_BYTES + 1)?)?
+}
+
+fn open_library(input: Input) -> lantern.Library needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
+    if input.index is .Some(path) { return lantern.Library.open(read_file(path, lantern.SNAPSHOT_BYTES + 1)?)? }
+    lantern.Library.of(read_paths(input.paths, .AsGiven)?)?
+}
+
+fn open_library_at(input: Input, place: Place) -> lantern.Library needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
+    if input.index is .None && input.paths.is_empty() { return open_library(Input { index: .None, paths: [place.path.clone()] })? }
+    open_library(input)?
+}
+
+fn snapshot_bytes(input: Input) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
+    if input.index is .Some(path) {
+        let bytes = read_file(path, lantern.SNAPSHOT_BYTES + 1)?
+        for entry in lantern.Snapshot.open(bytes.clone())?.entries()? { entry.verify()? }
+        return bytes
+    }
+    lantern.Snapshot.encode(encode_sources(read_paths(input.paths, .FromFolder)?)?, lantern.PACK_TARGET)?
+}
+
+fn Selection.entries(selection: Selection, input: Input) -> Vec<lantern.Entry> needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
+    if input.index is .Some(path) {
+        let entries = open_snapshot(path)?.entries()?
+        entries.retain { entry => selection.takes(entry.source.path) }
+        for entry in entries { entry.verify()? }
+        return entries
+    }
+    let sources = read_paths(input.paths, .FromFolder)?
+    sources.retain { source => selection.takes(source.path) }
+    encode_sources(sources)?
+}
+
+fn Selection.takes(selection: Selection, path: str) -> bool {
+    let known = lantern.extension_of(path) ?? ""
+    (selection.project.is_empty() || selection.project.contains(lantern.project_of(path))) &&
+        (selection.ext.is_empty() || selection.ext.any { ext => (lantern.read_extension(ext) ?? "") == known })
+}
+
+fn encode_sources(move sources: Vec<lantern.Source>) -> Vec<lantern.Entry> fails { lantern.Error } {
+    let entries: Vec<lantern.Entry> = []
+    for source in move sources { entries.push(lantern.Entry.encode(move source)?) }
+    entries.sort_by { a, b => a.source.path.cmp(b.source.path) }
+    entries
+}
+
+@derive(Copy)
+enum Naming { AsGiven, FromFolder }
+
+fn read_paths(paths: [str], naming: Naming) -> Vec<lantern.Source> needs { std.sys.Fs, std.sys.Stdio } fails { Fault, std.sys.IoError } {
+    if paths.is_empty() { return read_folder(".", .FromFolder)? }
+    let sources: Vec<lantern.Source> = []
+    for path in paths {
+        if std.sys.Fs.stat(std.path.resolve(path)?)?.kind is .Dir {
+            sources.append_move(read_folder(path, if paths.len() == 1 { naming } else { .AsGiven })?)
+        } else {
+            sources.push(read_source(path)?)
+        }
+    }
+    sources
+}
+
+priv fn read_source(path: str) -> lantern.Source needs { std.sys.Fs } fails { Fault, std.sys.IoError } {
+    let text = read_file(path, READ_LIMIT)?.into_str() ?? fail .NotText(path.clone())
+    lantern.Source { path: path.clone(), text }
+}
+
+priv fn read_folder(root: str, naming: Naming) -> Vec<lantern.Source> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let walk = walk.Walk.new(walk.Options.new([root.clone()]))
+    let sources: Vec<lantern.Source> = []
+    while walk.next() is .Some(entry) {
+        if !(entry.kind is .File) { continue }
+        let bytes = try { read_file(entry.path, READ_LIMIT)? } catch {
+            error => {
+                if naming is .FromFolder { fail error }
+                std.sys.Stdio.eprintln("lantern: left out ${printable(entry.path)}: ${error.kind.message()}")
+                continue
+            },
+        }
+        if bytes.contains(0) { continue }
+        let text = bytes.into_str() ?? continue
+        let path = if naming is .FromFolder || root == "." { entry.rel.clone() } else { entry.path.clone() }
+        if (try lantern.measure_source(path, text)) is .Err(error) {
+            std.sys.Stdio.eprintln("lantern: left out ${printable(error.message())}")
+            continue
+        }
+        sources.push(lantern.Source { path, text })
+    }
+    for path in walk.all_errors() {
+        if naming is .FromFolder { fail std.sys.IoError { kind: .Denied, path: path.clone() } }
+        std.sys.Stdio.eprintln("lantern: left out ${printable(path)}: it cannot be read")
+    }
+    sources.sort_by { a, b => a.path.cmp(b.path) }
+    sources
+}
+
+fn read_file(path: str, limit: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move file)
+    let bytes = std.bytes.Bytes.new()
+    try { while bytes.len() < limit && std.sys.Fs.read_some(file, mut bytes)? > 0 {} } catch { error => fail error.with_path(path) }
+    bytes.into_vec()
+}

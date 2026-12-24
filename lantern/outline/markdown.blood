@@ -1,0 +1,128 @@
+namespace lantern
+
+@derive(Copy)
+priv struct Fence { marker: u8, width: u64 }
+
+@derive(Copy)
+priv struct MarkdownScan {
+    current: Option<u64> = .None
+    fence: Option<Fence> = .None
+    in_comment: bool = false
+    title_row: Option<u64> = .None
+}
+
+fn Index.read_sections(mut index: Index, file: u64) {
+    let scan = MarkdownScan {}
+    let source = index.sources[file].text.clone()
+    let lines = index.lines_of(file)
+    for FileLine { at, row } in lines { index.read_markdown_line(mut scan, source[at.origin..at.origin + at.size], row) }
+    if !lines.is_empty() { index.end_sections(mut scan, 0, lines[lines.len() - 1].at.number) }
+}
+
+priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: str, indexed: Option<u64>) {
+    if indexed is .Some(row) { index.lines[row].scope = scan.current }
+    let title = scan.title_row
+    scan.title_row = .None
+    let indent = run_length(raw, ' ')
+    let text = if indent > 3 { "" } else { raw[indent..].clone().trim_end() }
+    if scan.in_comment || scan.fence is .None && text.starts_with("<!--") {
+        scan.in_comment = !text.contains("-->")
+        return
+    }
+    if scan.take_fence(text) {
+        if indexed is .Some(row) { index.lines[row].fenced = true }
+        return
+    }
+    if text.is_empty() || text.byte(0) == '\t' { return }
+    let marker = text.byte(0)
+    if title is .Some(above) && (marker == '=' || marker == '-') && run_length(text, marker) == text.len() {
+        let name = index.text(index.lines[above]).to_owned().trim()
+        index.open_section(mut scan, if marker == '=' { 1 } else { 2 }, name, above)
+        return
+    }
+    let .Some(row) = indexed else { return }
+    if marker == '#' {
+        let level = run_length(text, '#')
+        if level <= 6 && level < text.len() && is_blank(text.byte(level)) {
+            index.open_section(mut scan, level, title_of(text[level..]), row)
+        }
+    } else if text.len() <= NAME_BYTES && marker != '>' && !is_list_item(text) {
+        scan.title_row = .Some(row)
+    }
+}
+
+priv fn Index.open_section(mut index: Index, mut scan: MarkdownScan, level: u64, name: str, row: u64) {
+    let line = index.lines[row]
+    index.end_sections(mut scan, level, line.number - 1)
+    if !name.is_empty() && name.len() <= NAME_BYTES {
+        let owner = scan.current
+        let version = find_version(name)
+        let kind = if version is .Some(_) { Kind.Release } else { Kind.Heading }
+        let qualified = name.clone()
+        if owner is .Some(id) {
+            qualified = qualify(index.scopes[id].qualified, " / ", name)
+            if kind is .Heading { version = index.scopes[id].version() }
+        }
+        scan.current = .Some(index.scopes.len())
+        index.scopes.push(Scope {
+            file: line.file, first: line.number, last: line.number, kind, name: name.clone(), qualified, parent: owner,
+            detail: .Section { level, version },
+        })
+    }
+    index.lines[row].scope = scan.current
+}
+
+priv fn Index.end_sections(mut index: Index, mut scan: MarkdownScan, level: u64, last: u64) {
+    while scan.current is .Some(id) && index.scopes[id].detail is .Section { level: own, .. } && own >= level {
+        index.scopes[id].last = last
+        scan.current = index.scopes[id].parent
+    }
+}
+
+priv fn MarkdownScan.take_fence(mut scan: MarkdownScan, text: str) -> bool {
+    if scan.fence is .Some(fence) {
+        let width = run_length(text, fence.marker)
+        if width >= fence.width && width == text.len() { scan.fence = .None }
+        return true
+    }
+    if !text.starts_with("```") && !text.starts_with("~~~") { return false }
+    let marker = text.byte(0)
+    let width = run_length(text, marker)
+    if marker == '`' && text[width..].contains("`") { return false }
+    scan.fence = .Some(Fence { marker, width })
+    true
+}
+
+priv fn run_length(text: str, marker: u8) -> u64 { text.skip_bytes(0) { byte => byte == marker } }
+
+priv fn is_blank(byte: u8) -> bool { byte == ' ' || byte == '\t' }
+
+priv fn is_list_item(text: str) -> bool { text.starts_with("* ") || text.starts_with("- ") || text.starts_with("+ ") }
+
+priv fn title_of(text: str) -> str {
+    let title = text.trim()
+    let end = title.rskip_bytes(title.len()) { byte => byte == '#' }
+    if end == 0 { return "" }
+    if end < title.len() && is_blank(title.byte(end - 1)) { title[0..end].clone().trim_end() } else { title }
+}
+
+priv const UNRELEASED: str = "unreleased"
+
+priv fn find_version(title: str) -> Option<str> {
+    let bytes: [u8] = title
+    let at: u64 = 0
+    while at < bytes.len() {
+        let start = title.skip_bytes(at) { byte => !in_version(byte) }
+        at = title.skip_bytes(start) { byte => in_version(byte) }
+        if at > start && read_version(title[start..at].clone()) is .Some(version) { return .Some(version) }
+    }
+    .None
+}
+
+fn read_version(text: str) -> Option<str> {
+    if std.text.lower(text) == UNRELEASED { return .Some(UNRELEASED) }
+    let number = (try text.strip_prefix("v")).ok() ?? (try text.strip_prefix("V")).ok() ?? text.clone()
+    if (try semver.Version.parse(number)) is .Ok(_) { .Some(number) } else { .None }
+}
+
+priv fn in_version(byte: u8) -> bool { is_name_byte(byte) || byte >= 128 || byte == '+' || byte == '-' || byte == '.' }

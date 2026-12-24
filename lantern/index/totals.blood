@@ -1,0 +1,45 @@
+namespace lantern
+
+@derive(Copy, Eq, std.Default, std.Json)
+pub struct Totals { pub files: u64, pub bytes: u64, pub lines: u64, pub words: u64 }
+
+pub const FILE_BYTES: u64 = 4_194_304
+priv const LINE_BYTES: u64 = 65_535
+priv const PATH_BYTES: u64 = 4_096
+pub const PACK_LIMIT: Totals = Totals { files: 512, bytes: 8_388_608, lines: 65_536, words: 262_144 }
+pub const PACK_TARGET: Totals = Totals { files: 128, bytes: 1_048_576, lines: 16_384, words: 65_536 }
+pub const LIBRARY_LIMIT: Totals = Totals { files: 8_192, bytes: 134_217_728, lines: 2_097_152, words: 8_388_608 }
+
+pub fn Totals.plus(a: Totals, b: Totals) -> Totals {
+    Totals { files: a.files + b.files, bytes: a.bytes + b.bytes, lines: a.lines + b.lines, words: a.words + b.words }
+}
+
+pub fn Totals.fits(t: Totals, limit: Totals) -> bool {
+    t.files <= limit.files && t.bytes <= limit.bytes && t.lines <= limit.lines && t.words <= limit.words
+}
+
+pub fn Totals.check(t: Totals, holder: str, limit: Totals) fails { Error } {
+    if !t.fits(limit) {
+        fail .TooLarge("$holder holds at most ${limit.files} files, ${limit.bytes} bytes, ${limit.lines} lines with words and ${limit.words} words")
+    }
+}
+
+pub fn measure_source(path: str, text: str) -> Totals fails { Error } {
+    if path.is_empty() || path.len() > PATH_BYTES || path.contains("\0") { fail .Source { path: path.clone(), reason: "this name cannot be stored" } }
+    if text.len() > FILE_BYTES { fail .Source { path: path.clone(), reason: "it is larger than $FILE_BYTES bytes" } }
+    if text.contains("\0") { fail .Source { path: path.clone(), reason: "it is not text, it contains a NUL byte" } }
+    let totals = Totals { files: 1, bytes: text.len(), lines: 0, words: 0 }
+    let cursor = TextCursor {}
+    while next_line(text, mut cursor) is .Some(line) {
+        if line.size > LINE_BYTES {
+            fail .Source { path: path.clone(), reason: "line ${line.number} is longer than $LINE_BYTES bytes" }
+        }
+        let words = count_words(text[line.origin..line.origin + line.size])
+        if words > 0 { totals.lines += 1 }
+        totals.words += words
+    }
+    totals.check("one file", Totals { files: 1, ..PACK_LIMIT }) catch {
+        _ => fail .Source { path: path.clone(), reason: "it has more than ${PACK_LIMIT.lines} lines or ${PACK_LIMIT.words} words" },
+    }
+    totals
+}

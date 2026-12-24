@@ -1,0 +1,214 @@
+namespace lantern
+
+priv const PACK_MAGIC: [u8; 8] = b"LNT\x01\r\n\x1a\n"
+priv const LIBRARY_MAGIC: [u8; 8] = b"LNC\x01\r\n\x1a\n"
+priv const PACK_BYTES: u64 = 16_777_216
+pub const SNAPSHOT_BYTES: u64 = 268_435_456
+priv const MAX_PACKS: u64 = 256
+
+pub struct Snapshot { priv bytes: Vec<u8>, pub packs: Vec<PackPlace>, pub totals: Totals }
+
+@derive(Copy)
+pub struct PackPlace { pub offset: u64, pub length: u64, pub totals: Totals, priv seal: u32 }
+
+pub fn Snapshot.open(move bytes: Vec<u8>) -> Snapshot fails { Error } {
+    let packs: Vec<PackPlace> = if bytes.view_of().starts_with(LIBRARY_MAGIC) { read_directory(bytes)? } else { [read_single_pack(bytes)?] }
+    let totals = Totals.default()
+    for pack in packs { totals = totals.plus(pack.totals) }
+    totals.check("a snapshot", LIBRARY_LIMIT)?
+    Snapshot { bytes, packs, totals }
+}
+
+pub fn Snapshot.pack(snapshot: Snapshot, number: u64) -> Vec<Entry> fails { Error } {
+    let place = snapshot.packs[number]
+    let (entries, seal) = decode_pack(snapshot.bytes.view_of()[place.offset..place.offset + place.length], place.offset)?
+    if snapshot.packs.len() > 1 { check_order(entries)? }
+    if totals_of(entries) != place.totals || seal != place.seal { fail damaged(place.offset, "the directory does not describe this pack") }
+    entries
+}
+
+pub fn Snapshot.index(snapshot: Snapshot, number: u64) -> Index fails { Error } {
+    let index = Index {}
+    for entry in move snapshot.pack(number)? { index.load(move entry)? }
+    index
+}
+
+pub fn Snapshot.entries(snapshot: Snapshot) -> Vec<Entry> fails { Error } {
+    let entries: Vec<Entry> = []
+    for number in 0..snapshot.packs.len() { entries.append_move(snapshot.pack(number)?) }
+    if snapshot.packs.len() == 1 { entries.sort_by { a, b => a.source.path.cmp(b.source.path) } }
+    check_order(entries)?
+    entries
+}
+
+pub fn Snapshot.text(snapshot: Snapshot, path: str) -> str fails { Error } {
+    for number in 0..snapshot.packs.len() {
+        for entry in snapshot.pack(number)? { if entry.source.path == path { return entry.source.text.clone() } }
+    }
+    fail .Missing(path.clone())
+}
+
+pub fn Snapshot.encode(entries: [Entry], target: Totals) -> Vec<u8> fails { Error } {
+    totals_of(entries).check("a snapshot", LIBRARY_LIMIT)?
+    check_order(entries)?
+    let out: Vec<u8> = LIBRARY_MAGIC.to_vec()
+    let packs: Vec<PackPlace> = []
+    let start: u64 = 0
+    while start < entries.len() {
+        let end = start + 1
+        let totals = entries[start].totals
+        while end < entries.len() && totals.plus(entries[end].totals).fits(target) {
+            totals = totals.plus(entries[end].totals)
+            end += 1
+        }
+        let (pack, seal) = encode_pack(entries[start..end])?
+        if start == 0 && end == entries.len() { return pack }
+        packs.push(PackPlace { offset: out.len(), length: pack.len(), totals, seal })
+        out.push_bytes(pack)
+        start = end
+    }
+    if packs.is_empty() {
+        let (empty, _) = encode_pack([])?
+        return empty
+    }
+    if packs.len() > MAX_PACKS { fail .TooLarge("a snapshot holds at most $MAX_PACKS packs") }
+    push_directory(mut out, packs)
+    if out.len() > SNAPSHOT_BYTES { fail .TooLarge("a snapshot holds at most $SNAPSHOT_BYTES bytes") }
+    out
+}
+
+pub fn totals_of(entries: [Entry]) -> Totals {
+    let totals = Totals.default()
+    for entry in entries { totals = totals.plus(entry.totals) }
+    totals
+}
+
+priv fn check_order(entries: [Entry]) fails { Error } {
+    for i in 1..std.num.max(entries.len(), 1) {
+        let path = entries[i].source.path
+        if path == entries[i - 1].source.path { fail .Repeated(path.clone()) }
+        if path < entries[i - 1].source.path { fail .Unordered(path.clone()) }
+    }
+}
+
+priv fn damaged(at: u64, reason: str) -> Error { .Snapshot { at, reason: reason.clone() } }
+
+priv fn encode_pack(entries: [Entry]) -> (Vec<u8>, u32) fails { Error } {
+    let out: Vec<u8> = PACK_MAGIC.to_vec()
+    let body: Vec<u8> = []
+    entries.len().pack(mut out.items)
+    for entry in entries {
+        let start = body.len()
+        entry.source.path.pack(mut body.items)
+        entry.source.text.pack(mut body.items)
+        entry.totals.lines.pack(mut body.items)
+        entry.totals.words.pack(mut body.items)
+        body.push_bytes(entry.postings)
+        (body.len() - start).pack(mut out.items)
+        out.push_u32_le(std.compress.deflate.adler32(body.view_of()[start..]))
+    }
+    let seal = std.compress.deflate.adler32(out)
+    out.push_u32_le(seal)
+    out.push_bytes(body)
+    if out.len() > PACK_BYTES { fail .TooLarge("one pack holds at most $PACK_BYTES bytes") }
+    (out, seal)
+}
+
+priv fn read_single_pack(bytes: [u8]) -> PackPlace fails { Error } {
+    let (entries, seal) = decode_pack(bytes, 0)?
+    PackPlace { offset: 0, length: bytes.len(), totals: totals_of(entries), seal }
+}
+
+priv fn decode_pack(bytes: [u8], base: u64) -> (Vec<Entry>, u32) fails { Error } {
+    if !bytes.starts_with(PACK_MAGIC) { fail damaged(base, "this is not a Lantern snapshot") }
+    if bytes.len() > PACK_BYTES { fail damaged(base, "this pack is larger than $PACK_BYTES bytes") }
+    try { read_blocks(bytes, base)? } catch {
+        std.Malformed { at } => fail damaged(base + at, "unexpected bytes"),
+        error => fail error,
+    }
+}
+
+priv fn read_blocks(bytes: [u8], base: u64) -> (Vec<Entry>, u32) fails { Error, std.Malformed } {
+    let r = open_reader(bytes, PACK_MAGIC.len())?
+    let count = bind.unsigned(bytes, mut r, PACK_LIMIT.files)?
+    let blocks: Vec<(u64, u32)> = []
+    for _ in 0..count { blocks.push((bind.unsigned(bytes, mut r, PACK_BYTES)?, read_u32(bytes, mut r)?)) }
+    let end = r.at
+    let seal = read_u32(bytes, mut r)?
+    if seal != std.compress.deflate.adler32(bytes[..end]) { fail damaged(base + end, "the directory does not match its checksum") }
+    let entries: Vec<Entry> = []
+    for (length, check) in blocks {
+        if length > bytes.len() - r.at { fail std.Malformed { at: bytes.len() } }
+        let block = bytes[r.at..r.at + length]
+        if std.compress.deflate.adler32(block) != check { fail damaged(base + r.at, "a source does not match its checksum") }
+        entries.push(read_entry(block)?)
+        r.at += length
+    }
+    bind.finished(bytes, r)?
+    (entries, seal)
+}
+
+priv fn read_entry(block: [u8]) -> Entry fails { std.Malformed } {
+    let r = open_reader(block, 0)?
+    let path: str = bind.Pack.unpack(block, mut r)?
+    let text: str = bind.Pack.unpack(block, mut r)?
+    let lines = bind.unsigned(block, mut r, PACK_LIMIT.lines)?
+    let words = bind.unsigned(block, mut r, PACK_LIMIT.words)?
+    if text.len() > FILE_BYTES { fail std.Malformed { at: 0 } }
+    let totals = Totals { files: 1, bytes: text.len(), lines, words }
+    Entry { source: Source { path, text }, totals, postings: block[r.at..].to_vec() }
+}
+
+priv fn open_reader(bytes: [u8], at: u64) -> bind.Reader fails { std.Malformed } {
+    let r = bind.reader_with_limit(bytes, SNAPSHOT_BYTES) ?? fail std.Malformed { at: 0 }
+    r.at = at
+    r
+}
+
+priv fn read_u32(bytes: [u8], mut r: bind.Reader) -> u32 fails { std.Malformed } {
+    if bytes.len() - r.at < 4 { fail std.Malformed { at: r.at } }
+    r.at += 4
+    std.bytes.load_u32_le(bytes, r.at - 4)
+}
+
+priv fn push_directory(mut out: Vec<u8>, packs: [PackPlace]) {
+    let directory: Vec<u8> = []
+    packs.len().pack(mut directory.items)
+    for pack in packs {
+        for number in [pack.length, pack.totals.files, pack.totals.bytes, pack.totals.lines, pack.totals.words] { number.pack(mut directory.items) }
+        directory.push_u32_le(pack.seal)
+    }
+    directory.push_u32_le(std.compress.deflate.adler32(directory))
+    directory.push_u32_le(directory.len().to_u32() + 4)
+    out.push_bytes(directory)
+}
+
+priv fn read_directory(bytes: [u8]) -> Vec<PackPlace> fails { Error } {
+    if bytes.len() > SNAPSHOT_BYTES { fail damaged(0, "this snapshot is larger than $SNAPSHOT_BYTES bytes") }
+    try { read_places(bytes)? } catch { std.Malformed { at } => fail damaged(at, "the list of packs is damaged") }
+}
+
+priv fn read_places(bytes: [u8]) -> Vec<PackPlace> fails { std.Malformed } {
+    if bytes.len() < LIBRARY_MAGIC.len() + 9 { fail std.Malformed { at: bytes.len() } }
+    let tail = bytes.len() - 4
+    let r = open_reader(bytes, tail)?
+    let size = read_u32(bytes, mut r)?.to_u64()
+    if size < 9 || size > bytes.len() - LIBRARY_MAGIC.len() { fail std.Malformed { at: tail } }
+    let start = bytes.len() - size
+    r.at = tail - 4
+    if read_u32(bytes, mut r)? != std.compress.deflate.adler32(bytes[start..tail - 4]) { fail std.Malformed { at: start } }
+    r.at = start
+    let packs: Vec<PackPlace> = []
+    let offset = LIBRARY_MAGIC.len()
+    for _ in 0..bind.unsigned(bytes, mut r, MAX_PACKS)? {
+        let length = bind.unsigned(bytes, mut r, start - offset)?
+        let totals = Totals {
+            files: bind.unsigned(bytes, mut r, PACK_LIMIT.files)?, bytes: bind.unsigned(bytes, mut r, PACK_LIMIT.bytes)?,
+            lines: bind.unsigned(bytes, mut r, PACK_LIMIT.lines)?, words: bind.unsigned(bytes, mut r, PACK_LIMIT.words)?,
+        }
+        packs.push(PackPlace { offset, length, totals, seal: read_u32(bytes, mut r)? })
+        offset += length
+    }
+    if offset != start || r.at != tail - 4 { fail std.Malformed { at: r.at } }
+    packs
+}

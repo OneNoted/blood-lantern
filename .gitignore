@@ -1,5 +1,3 @@
-/.tools/
 /build/
-__pycache__/
-*.pyc
 /.blood/
+__pycache__/

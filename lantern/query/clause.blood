@@ -1,0 +1,152 @@
+namespace lantern
+
+@derive(Eq)
+pub enum Term {
+    Phrase { words: Vec<str> }
+    Prefix { stem: str }
+}
+
+@derive(Copy, Eq)
+pub enum Role { Definition, Reference, Either }
+
+@derive(Eq)
+pub enum Clause {
+    All
+    Text { term: Term }
+    Near { first: Term, second: Term, gap: u64, ordered: bool }
+    Symbol { name: str, role: Role }
+    Lines { from: u64, to: u64 }
+    Path { part: str }
+    Project { name: str }
+    Extension { suffix: str }
+    Scope { name: str }
+    Kind { kind: Kind }
+    Access { public: bool }
+    Heading { text: str }
+    Section { text: str }
+    Version { label: str }
+}
+
+pub fn Clause.scores(clause: Clause) -> bool { clause is .Text { .. } | .Near { .. } | .Symbol { .. } }
+
+pub fn Clause.boost(clause: Clause) -> u64 {
+    match clause {
+        .Symbol { role: .Definition, .. } => 8,
+        .Near { .. } => 5,
+        .Text(.Phrase(words)) => std.num.min(3 + words.len(), 7),
+        _ => 4,
+    }
+}
+
+pub fn Clause.show(clause: Clause) -> str {
+    match clause {
+        .All => "*",
+        .Text(.Phrase(words)) => field_text("text", std.text.join(words, " ")),
+        .Text(.Prefix(stem)) => field_text("prefix", stem),
+        .Near { first, second, gap, ordered } => {
+            let order = if ordered { "BEFORE" } else { "NEAR" }
+            "(${std.json.encode(first.show())} $order/$gap ${std.json.encode(second.show())})"
+        },
+        .Symbol { name, role } => field_text(match role { .Definition => "def", .Reference => "ref", .Either => "symbol" }, name),
+        .Lines { from, to } => if from == to { "line=$from" } else { "line=$from..$to" },
+        .Path(part) => field_text("path", part),
+        .Project(name) => field_text("project", name),
+        .Extension(suffix) => field_text("ext", suffix),
+        .Scope(name) => field_text("scope", name),
+        .Kind(kind) => field_text("kind", kind.name()),
+        .Access(public) => field_text("access", if public { "public" } else { "private" }),
+        .Heading(text) => field_text("heading", text),
+        .Section(text) => field_text("section", text),
+        .Version(label) => field_text("version", label),
+    }
+}
+
+pub fn Term.show(term: Term) -> str {
+    match term {
+        .Phrase(words) => std.text.join(words, " "),
+        .Prefix(stem) => "$stem*",
+    }
+}
+
+pub fn Term.width(term: Term) -> u64 {
+    match term {
+        .Phrase(words) => words.len(),
+        .Prefix(_) => 1,
+    }
+}
+
+priv fn field_text(field: str, value: str) -> str { "$field=${std.json.encode(value.clone())}" }
+
+priv fn refuse(at: u64, reason: str) -> Error { .Query { at, reason: reason.clone() } }
+
+@derive(Copy, std.Name, std.FromName)
+priv enum Field { Text, Prefix, Path, Project, Ext, Line, Def, Ref, Symbol, Scope, Kind, Access, Heading, Section, Version }
+
+priv fn read_clause(field: Field, value: str, at: u64) -> Clause fails { Error } {
+    if value.is_empty() { fail refuse(at, "empty field value") }
+    match field {
+        .Text => .Text(read_phrase(value, at)?),
+        .Prefix => .Text(read_prefix(value, at)?),
+        .Path => .Path(value.clone()),
+        .Project => .Project(read_project(value) ?? fail refuse(at, "expected one top-level directory name")),
+        .Ext => .Extension(read_extension(value) ?? fail refuse(at, "expected a single extension")),
+        .Line => read_lines(value, at)?,
+        .Def => .Symbol { name: value.clone(), role: .Definition },
+        .Ref => .Symbol { name: value.clone(), role: .Reference },
+        .Symbol => .Symbol { name: value.clone(), role: .Either },
+        .Scope => .Scope(value.clone()),
+        .Kind => .Kind(Kind.from_name(std.text.lower(value)) ?? fail refuse(at, "unknown kind $value")),
+        .Access => match std.text.lower(value) {
+            "public" => .Access(true),
+            "private" => .Access(false),
+            _ => fail refuse(at, "expected public or private"),
+        },
+        .Heading => .Heading(std.text.lower(value)),
+        .Section => .Section(std.text.lower(value)),
+        .Version => .Version(read_version(value) ?? fail refuse(at, "expected a semantic version or Unreleased")),
+    }
+}
+
+pub fn read_project(name: str) -> Option<str> {
+    if name.is_empty() || name.contains("/") && name != "/" { .None } else { .Some(name.clone()) }
+}
+
+pub fn read_extension(text: str) -> Option<str> {
+    let suffix = std.text.lower((try text.strip_prefix(".")).ok() ?? text.clone())
+    if suffix.is_empty() || suffix.contains("/") || suffix.contains(".") { .None } else { .Some(suffix) }
+}
+
+priv fn read_word(text: str, at: u64) -> Clause fails { Error } {
+    if text == "*" { return .All }
+    if !text.contains("*") { return .Text(read_phrase(text, at)?) }
+    if !text.ends_with("*") { fail refuse(at, "use a single trailing * for a word prefix") }
+    .Text(read_prefix(text[..text.len() - 1], at)?)
+}
+
+priv fn read_phrase(text: str, at: u64) -> Term fails { Error } {
+    let words = [word.key.clone() for word in split_words(text)]
+    if words.is_empty() { fail refuse(at, "expected a word") }
+    .Phrase(words)
+}
+
+priv fn read_prefix(text: str, at: u64) -> Term fails { Error } {
+    if text.is_empty() || text.skip_bytes(0, { byte => in_word(byte) }) < text.len() {
+        fail refuse(at, "expected one word before the *")
+    }
+    .Prefix(std.text.lower(text))
+}
+
+priv fn read_lines(text: str, at: u64) -> Clause fails { Error } {
+    let parts = text.split("..")
+    if parts.len() > 2 { fail refuse(at, "expected line:N or line:N..M") }
+    let from = read_number(parts[0], at)?
+    let to = if parts.len() == 2 { read_number(parts[1], at + parts[0].len() + 2)? } else { from }
+    if from == 0 || to == 0 { fail refuse(at, "line numbers start at 1") }
+    if to < from { fail refuse(at, "line range runs backwards") }
+    .Lines { from, to }
+}
+
+priv fn read_number(text: str, at: u64) -> u64 fails { Error } {
+    if text.is_empty() || text.skip_bytes(0, { byte => std.text.is_ascii_digit(byte) }) < text.len() { fail refuse(at, "expected a decimal number") }
+    text.parse_u64() ?? fail refuse(at, "this number is too large")
+}

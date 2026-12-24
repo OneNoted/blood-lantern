@@ -1,0 +1,36 @@
+namespace lantern
+
+priv fn index_of(files: [(str, str)]) -> Index fails { Error } {
+    let index = Index {}
+    for (path, text) in files { index.add(Source { path: path.clone(), text: text.clone() })? }
+    index
+}
+
+priv fn library_of(files: [(str, str)]) -> Library fails { Error } { .Loaded([index_of(files)?]) }
+
+priv fn entries_of(files: [(str, str)]) -> Vec<Entry> fails { Error } {
+    [Entry.encode(Source { path: path.clone(), text: text.clone() })? for (path, text) in files]
+}
+
+priv fn rows(index: Index, query: str) -> str fails { Error } {
+    let rows = index.match_query(Query.parse(query)?).rows().to_vec()
+    std.text.join(["$row" for row in rows], " ")
+}
+
+priv fn refusal(query: str) -> str {
+    try {
+        let _ = Query.parse(query)?
+        ""
+    } catch { error => error.message() }
+}
+
+priv fn failure<T>(result: Result<T, Error>) -> str {
+    match result {
+        .Ok(_) => "",
+        .Err(error) => error.message(),
+    }
+}
+
+priv fn page(limit: u64) -> Page { Page { skip: 0, limit, context: 0 } }
+
+priv fn place(row: u64, word: u64, start: u64, end: u64) -> Posting { Posting.new(row, word, Span { start, end }) }

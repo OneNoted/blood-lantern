@@ -1,0 +1,214 @@
+namespace lantern
+
+@derive(Copy, Eq)
+priv enum Mark { Name, Title, Dot, At, OpenParen, CloseParen, OpenBrace, CloseBrace, Semicolon, Other }
+
+@derive(Copy)
+priv struct Token { mark: Mark, span: Span }
+
+@derive(Copy)
+priv struct Body { scope: u64, depth: u64, state: BodyState }
+
+@derive(Copy)
+priv enum BodyState { Signature, Clause, Open }
+
+priv struct BloodScan {
+    in_block: bool = false
+    space: str = ""
+    depth: u64 = 0
+    open: Vec<Body> = []
+}
+
+priv const MAX_NESTING: u64 = 32
+
+fn Index.read_declarations(mut index: Index, file: u64) {
+    let scan = BloodScan {}
+    let source = index.sources[file].text.clone()
+    let lines = index.lines_of(file)
+    for FileLine { at, row } in lines {
+        let text: view str = source[at.origin..at.origin + at.size]
+        let tokens = scan.tokenize(text)
+        if row is .Some(row) { index.read_code_line(mut scan, text, tokens, row) }
+        else { for token in tokens { scan.step(mut index, "", token.mark, at.number) } }
+    }
+    for body in scan.open { index.scopes[body.scope].last = lines[lines.len() - 1].at.number }
+}
+
+priv fn Index.read_code_line(mut index: Index, mut scan: BloodScan, text: str, tokens: [Token], row: u64) {
+    let number = index.lines[row].number
+    let own: Option<Span> = .None
+    if scan.takes_declaration(index) && read_declaration(text, tokens) is .Some(found) {
+        own = .Some(found.span)
+        let name = text[found.span.start..found.span.end].clone()
+        index.lines[row].scope = .Some(scan.declare(mut index, index.lines[row].file, number, name, found))
+        index.definitions.push_entry(name, Posting.new(row, 0, found.span))
+    } else {
+        index.lines[row].scope = scan.scope()
+    }
+    for token in tokens {
+        let word = if token.mark is .Name { text[token.span.start..token.span.end].clone() } else { "" }
+        let named = own is .Some(span) && token.span.start >= span.start && token.span.end <= span.end
+        if token.mark is .Name && !named && !is_keyword(word) && word.len() <= NAME_BYTES {
+            index.references.push_entry(word.clone(), Posting.new(row, 0, token.span))
+        }
+        scan.step(mut index, word, token.mark, number)
+    }
+}
+
+@derive(Copy)
+priv struct Found { kind: Kind, public: bool, span: Span }
+
+priv fn read_declaration(text: str, tokens: [Token]) -> Option<Found> {
+    let public = false
+    let at = skip_attributes(tokens)
+    while at < tokens.len() && tokens[at].mark is .Name {
+        let word: view str = text[tokens[at].span.start..tokens[at].span.end]
+        at += 1
+        match word {
+            "pub" => { public = true },
+            "priv" | "linear" | "extern" | "shareable" => {},
+            _ => {
+                let .Some(kind) = Kind.from_name(word) else { return .None }
+                if kind is .Release | .Heading | .Prose | .Code { return .None }
+                let .Some(span) = read_name(tokens[at..], kind) else { return .None }
+                return if span.end - span.start <= NAME_BYTES { .Some(Found { kind, public, span }) } else { .None }
+            },
+        }
+    }
+    .None
+}
+
+priv fn skip_attributes(tokens: [Token]) -> u64 {
+    let at: u64 = 0
+    while at < tokens.len() && tokens[at].mark is .At {
+        at += 1
+        while at < tokens.len() && tokens[at].mark is .Name | .Dot { at += 1 }
+        if at == tokens.len() || !(tokens[at].mark is .OpenParen) { continue }
+        while at < tokens.len() && !(tokens[at].mark is .CloseParen) { at += 1 }
+        at = std.num.min(at + 1, tokens.len())
+    }
+    at
+}
+
+priv fn read_name(tokens: [Token], kind: Kind) -> Option<Span> {
+    if tokens.is_empty() { return .None }
+    let span = tokens[0].span
+    if kind is .Test { return if tokens[0].mark is .Title && span.end > span.start { .Some(span) } else { .None } }
+    if !(tokens[0].mark is .Name) { return .None }
+    let at: u64 = 1
+    while at + 1 < tokens.len() && tokens[at].mark is .Dot && tokens[at + 1].mark is .Name {
+        span.end = tokens[at + 1].span.end
+        at += 2
+    }
+    .Some(span)
+}
+
+priv fn BloodScan.scope(scan: BloodScan) -> Option<u64> {
+    if scan.open.is_empty() { .None } else { .Some(scan.open[scan.open.len() - 1].scope) }
+}
+
+priv fn BloodScan.takes_declaration(scan: BloodScan, index: Index) -> bool {
+    if scan.open.is_empty() { return scan.depth == 0 }
+    let body = scan.open[scan.open.len() - 1]
+    if !(body.state is .Open) { return scan.depth == body.depth }
+    scan.open.len() < MAX_NESTING && scan.depth == body.depth + 1 &&
+        index.scopes[body.scope].kind is .Impl | .Trait | .Service | .Layer
+}
+
+priv fn BloodScan.declare(mut scan: BloodScan, mut index: Index, file: u64, number: u64, name: str, found: Found) -> u64 {
+    if !scan.open.is_empty() && !(scan.open[scan.open.len() - 1].state is .Open) { scan.close(mut index, number - 1) }
+    let id = index.scopes.len()
+    let parent = scan.scope()
+    let qualified = if found.kind is .Namespace { name.clone() } else {
+        qualify(if parent is .Some(owner) { index.scopes[owner].qualified.clone() } else { scan.space.clone() }, ".", name)
+    }
+    index.scopes.push(Scope {
+        file, first: number, last: number, kind: found.kind, name: name.clone(), qualified, parent,
+        detail: .Declaration(found.public),
+    })
+    match found.kind {
+        .Namespace => { scan.space = name.clone() },
+        .Const | .Type => {},
+        _ => scan.open.push(Body { scope: id, depth: scan.depth, state: .Signature }),
+    }
+    id
+}
+
+priv fn BloodScan.close(mut scan: BloodScan, mut index: Index, number: u64) {
+    if scan.open.try_pop() is .Some(body) { index.scopes[body.scope].last = number }
+}
+
+priv fn BloodScan.step(mut scan: BloodScan, mut index: Index, word: str, mark: Mark, number: u64) {
+    let top = scan.open.len()
+    if mark is .CloseBrace {
+        scan.depth = scan.depth.saturating_sub(1)
+        if top > 0 && scan.open[top - 1].state is .Open && scan.depth <= scan.open[top - 1].depth { scan.close(mut index, number) }
+        return
+    }
+    if top > 0 && scan.open[top - 1].depth == scan.depth {
+        match (scan.open[top - 1].state, mark) {
+            (.Signature, .Name) if word == "needs" || word == "fails" || word == "ensures" => { scan.open[top - 1].state = .Clause },
+            (.Signature, .OpenBrace) => { scan.open[top - 1].state = .Open },
+            (.Clause, .OpenBrace) => { scan.open[top - 1].state = .Signature },
+            (.Signature, .Semicolon) => scan.close(mut index, number),
+            _ => {},
+        }
+    }
+    if mark is .OpenBrace { scan.depth += 1 }
+}
+
+priv fn BloodScan.tokenize(mut scan: BloodScan, text: str) -> Vec<Token> {
+    let tokens: Vec<Token> = []
+    let bytes: [u8] = text
+    let at: u64 = 0
+    while at < bytes.len() {
+        let start = at
+        let byte = bytes[at]
+        at += 1
+        if std.text.matches_at(text, start, "\"\"\"") {
+            scan.in_block = !scan.in_block
+            at = start + 3
+        } else if scan.in_block || byte == ' ' || byte == '\t' {
+        } else if std.text.matches_at(text, start, "//") {
+            break
+        } else if byte == '"' || byte == '\'' {
+            let raw = start > 0 && bytes[start - 1] == 'r'
+            while at < bytes.len() && bytes[at] != byte { at += if bytes[at] == '\\' && !raw { 2 } else { 1 } }
+            let end = std.num.min(at, bytes.len())
+            if byte == '"' && end < bytes.len() { tokens.push(Token { mark: .Title, span: Span { start: start + 1, end } }) }
+            at = std.num.min(end + 1, bytes.len())
+        } else if is_name_byte(byte) {
+            while at < bytes.len() && is_name_byte(bytes[at]) { at += 1 }
+            if !std.text.is_ascii_digit(byte) { tokens.push(Token { mark: .Name, span: Span { start, end: at } }) }
+        } else {
+            tokens.push(Token { mark: mark_of(byte), span: Span { start, end: at } })
+        }
+    }
+    tokens
+}
+
+priv fn mark_of(byte: u8) -> Mark {
+    match byte {
+        '.' => .Dot,
+        '@' => .At,
+        '(' => .OpenParen,
+        ')' => .CloseParen,
+        '{' => .OpenBrace,
+        '}' => .CloseBrace,
+        ';' => .Semicolon,
+        _ => .Other,
+    }
+}
+
+priv fn is_name_byte(byte: u8) -> bool { byte == '_' || std.text.is_ascii_alnum(byte) }
+
+priv fn is_keyword(word: str) -> bool {
+    match word {
+        "as" | "fn" | "if" | "in" | "is" | "for" | "let" | "mut" | "pub" | "try" | "else" | "enum" | "fail" | "fork" | "from" |
+        "impl" | "loop" | "move" | "priv" | "test" | "true" | "type" | "view" | "break" | "catch" | "const" | "defer" |
+        "fails" | "false" | "layer" | "match" | "needs" | "scope" | "trait" | "where" | "while" | "assert" | "bundle" |
+        "extern" | "linear" | "return" | "struct" | "ensures" | "provide" | "service" | "continue" | "errdefer" |
+        "requires" | "namespace" | "shareable" => true,
+        _ => false,
+    }
+}

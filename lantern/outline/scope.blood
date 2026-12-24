@@ -1,0 +1,68 @@
+namespace lantern
+
+@derive(Copy, Eq, std.Name, std.FromName)
+pub enum Kind {
+    Namespace, Fn, Test, Impl, Struct, Enum, Const, Type, Trait, Service, Layer, Bundle
+    Release, Heading, Prose, Code
+}
+
+pub struct Scope {
+    pub file: u64
+    pub first: u64
+    pub last: u64
+    pub kind: Kind
+    pub name: str
+    pub qualified: str
+    pub parent: Option<u64>
+    pub detail: Detail
+}
+
+pub enum Detail {
+    Declaration { public: bool }
+    Section { level: u64, version: Option<str> }
+}
+
+pub fn Scope.version(scope: Scope) -> Option<str> {
+    if scope.detail is .Section { version, .. } { version.clone() } else { .None }
+}
+
+pub fn Index.scope_of(index: Index, line: Line) -> Option<view Scope> {
+    if line.scope is .Some(id) { .Some(index.scopes[id]) } else { .None }
+}
+
+pub fn Index.kind_of(index: Index, line: Line) -> Option<Kind> {
+    if line.fenced { return .Some(.Code) }
+    let .Some(scope) = index.scope_of(line) else { return .None }
+    .Some(if scope.detail is .Section { .. } && scope.first != line.number { .Prose } else { scope.kind })
+}
+
+pub fn Index.is_public(index: Index, line: Line) -> Option<bool> {
+    let .Some(scope) = index.scope_of(line) else { return .None }
+    match scope.detail {
+        .Declaration(public) if !(scope.kind is .Namespace) => .Some(public),
+        _ => .None,
+    }
+}
+
+pub fn Index.any_scope(index: Index, line: Line, accept: (Scope) -> bool) -> bool {
+    let next = line.scope
+    while next is .Some(id) {
+        if accept(index.scopes[id]) { return true }
+        next = index.scopes[id].parent
+    }
+    false
+}
+
+priv const QUALIFIED_BYTES: u64 = 1_024
+priv const NAME_BYTES: u64 = 512
+
+priv fn qualify(owner: str, separator: str, name: str) -> str {
+    if owner.is_empty() || owner.len() + separator.len() + name.len() > QUALIFIED_BYTES { return name.clone() }
+    "$owner$separator$name"
+}
+
+fn Index.read_outline(mut index: Index, file: u64) {
+    let path = std.text.lower(index.sources[file].path)
+    if path.ends_with(".blood") { index.read_declarations(file) }
+    else if path.ends_with(".md") || path.ends_with(".markdown") || path.ends_with(".mdx") { index.read_sections(file) }
+}

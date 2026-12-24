@@ -1,0 +1,62 @@
+namespace lantern
+
+priv fn registers() -> Library fails { Error } {
+    library_of([
+        ("manuals/yard.MD", "# 1.0.2\n## Fixed\nLamp\n~~~\nLamp sample\n~~~\n"), ("manuals/shop.md", "# 1.0.2\n## Added\nLamp\n"),
+        ("logs.1/notes", "lamp\nlamp\n"), ("src/yard.blood", "pub fn lamp() {\n    lamp()\n}\nfn spare() {}"),
+    ])?
+}
+
+priv fn group(library: Library, query: str, field: Facet, limit: u64) -> Facets fails { Error } {
+    library.facets(library.find(Query.parse(query)?)?.hits, field, limit)?
+}
+
+priv fn values(facets: Facets) -> str { std.text.join(["${group.value} ${group.lines}/${group.files}" for group in facets.groups], ", ") }
+
+test "a facet counts lines, files and what has no value" {
+    let library = registers()?
+    let ext = group(library, "lamp", .Ext, 1)?
+    assert ext.total == 7 && ext.missing == 2 && ext.distinct == 2 && values(ext) == "md 3/2"
+    assert ext.groups[0].path == "manuals/yard.MD" && ext.groups[0].line == 3
+    let version = group(library, "lamp", .Version, 10)?
+    assert version.missing == 4 && values(version) == "1.0.2 3/2"
+    assert values(group(library, "lamp", .Dir, 10)?) == "manuals 3/2, logs.1 2/1, src 2/1"
+    assert values(group(library, "lamp", .Kind, 10)?) == "prose 2/2, fn 2/1, code 1/1"
+    assert values(group(library, "lamp", .Scope, 1)?) == "1.0.2 / Fixed 2/1"
+    assert values(group(library, "kind:fn", .Access, 10)?) == "public 2/1, private 1/1"
+    assert group(library, "absent", .Path, 1)?.groups.is_empty()
+}
+
+test "paths are taken apart at the last slash and dot" {
+    for (path, folder, ext) in [("/root", "/", ""), ("root", ".", ""), ("name.", ".", ""), ("dir.txt/name", "dir.txt", ""), ("a/b/c.Tar.GZ", "a/b", "gz")] {
+        assert folder_of(path) == folder && (extension_of(path) ?? "") == ext
+    }
+}
+
+test "a group can win over all packs without winning in one" {
+    let packs: Vec<Index> = [index_of([("a.txt", "a\na\na"), ("b.md", "b\nb")])?, index_of([("c.rst", "c\nc\nc"), ("d.md", "d\nd")])?]
+    let best = group(.Loaded(packs), "*", .Ext, 1)?
+    assert best.total == 10 && best.distinct == 3 && values(best) == "md 4/2" && best.groups[0].path == "b.md"
+}
+
+test "hits can be narrowed to some groups" {
+    let library = registers()?
+    let hits = library.find(Query.parse("lamp")?)?.hits
+    assert library.hits_with(hits, .Dir, ["src", "logs.1"])?.len() == 4
+}
+
+test "suggestions prefer words on many lines, then words used often" {
+    let library = library_of([("a", "train travel tram trace train train train\ntram trace travel travel\n"), ("b", "Åre år ångström\nÅre station")])?
+    let words = library.suggest("TR", 3)?
+    assert words.total == 4 && [item.word.clone() for item in words.words] == ["travel", "trace", "tram"]
+    assert words.words[0].lines == 2 && words.words[0].uses == 3
+    assert library.suggest("Å", 1)?.words[0].word == "åre" && library.suggest("", 1)?.total == 8
+    assert library.suggest("traine", 5)?.total == 0
+}
+
+test "a concordance lists every use in reading order" {
+    let library = library_of([("a", "Echo_echo, ECHO\nalone"), ("b", "echo echo")])?
+    let uses = library.concord("echo echo", 2)?
+    assert uses.total == 3 && uses.uses.len() == 2 && uses.uses[1].start == 5 && uses.uses[1].text == "Echo_echo, ECHO"
+    assert failure(try library.concord("...", 2)).contains("expected a word")
+}

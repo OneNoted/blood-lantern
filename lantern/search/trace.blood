@@ -1,0 +1,99 @@
+namespace lantern
+
+@derive(Copy, Eq, std.Json, std.Name)
+@std.Json(rename_all: "lowercase")
+pub enum Verdict { Matched, Excluded, Unindexed }
+
+@derive(std.Json)
+pub struct Trace {
+    pub status: Verdict
+    pub total: u64
+    pub lines: u64
+    pub words: u64
+    pub plan: str
+    pub source: LineReport
+    pub marks: Vec<Span>
+    pub clauses: Vec<Fact>
+    pub steps: Vec<StepReport>
+}
+
+@derive(std.Json)
+pub struct Fact {
+    pub name: str
+    pub at: u64
+    pub present: bool
+    pub points: u64
+    @std.Json(omit_empty: true)
+    pub count: Option<u64>
+    @std.Json(omit_empty: true)
+    pub lines: Option<u64>
+    @std.Json(omit_empty: true)
+    pub first: Option<Span>
+}
+
+@derive(std.Json)
+pub struct StepReport {
+    pub text: str
+    @std.Json(omit_empty: true)
+    pub clause: Option<u64>
+    pub value: bool
+}
+
+pub fn Library.trace(library: Library, found: Findings, path: str, line: u64) -> Trace fails { Error } {
+    let number = library.find_source(path)?
+    let trace = Trace {
+        status: .Unindexed, total: found.hits.len(), lines: found.corpus.lines, words: found.corpus.words, plan: found.query.plan(),
+        source: LineReport.empty(), marks: [], clauses: [], steps: [],
+    }
+    library.with_pack(number) { index => index.trace_line(mut trace, found, number, index.find_line(path, line)?) }?
+    trace
+}
+
+priv fn Index.trace_line(index: Index, mut trace: Trace, found: Findings, pack: u64, at: LineAt) {
+    match at {
+        .Wordless(line) => { trace.source = index.report_line(line, found.query, Hit.nowhere(), []) },
+        .Indexed(row) => {
+            let hit = found.hits.find { hit => hit.pack == pack && hit.row == row }
+            trace.status = if hit is .Some(_) { .Matched } else { .Excluded }
+            let shown = hit ?? Hit { pack, row, ..Hit.nowhere() }
+            trace.source = index.report_hit(found, shown)
+            trace.marks = index.marks(found.query, row, found.proofs_of(shown))
+            index.add_decisions(mut trace, found, row, found.proofs_of(shown))
+        },
+    }
+}
+
+priv fn Hit.nowhere() -> Hit { Hit { pack: 0, row: 0, score: 0, best: Span { start: 0, end: 0 }, proofs: Span { start: 0, end: 0 } } }
+
+priv fn LineReport.empty() -> LineReport {
+    LineReport {
+        path: "", line: 0, score: 0, start: 0, end: 0, origin: 0, bytes: 0, words: 0, offset: 0, snippet: "", spans: [], fenced: false,
+        scope: .None, proof: [], before: [], after: [],
+    }
+}
+
+priv fn Index.add_decisions(index: Index, mut trace: Trace, found: Findings, row: u64, proofs: [Proof]) {
+    let matches = index.match_query(found.query)
+    for i in 0..found.query.clauses.len() {
+        let PlacedClause { clause, at } = found.query.clauses[i].clone()
+        let points: u64 = 0
+        for proof in proofs { if proof.clause == i { points = proof.points } }
+        let hits = matches.hits_on(i, row)
+        let scores = clause.scores()
+        trace.clauses.push(Fact {
+            name: clause.show(), at: at + 1, present: if scores { hits is .Some(_) } else { index.filter_rows(clause).get(row) }, points,
+            count: if scores { .Some(if hits is .Some(hits) { hits.count } else { 0 }) } else { .None },
+            lines: if scores { .Some(found.corpus.lines_with[i]) } else { .None },
+            first: if hits is .Some(hits) { .Some(hits.first) } else { .None },
+        })
+    }
+    for i in 0..found.query.steps.len() {
+        let (text, clause): (str, Option<u64>) = match found.query.steps[i] {
+            .Leaf(clause) => (trace.clauses[clause].name.clone(), .Some(clause)),
+            .Not(step) => ("NOT #$step", .None),
+            .And { left, right } => ("#$left AND #$right", .None),
+            .Or { left, right } => ("#$left OR #$right", .None),
+        }
+        trace.steps.push(StepReport { text, clause, value: matches.accepted[i].get(row) })
+    }
+}

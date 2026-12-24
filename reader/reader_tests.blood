@@ -1,0 +1,16 @@
+namespace lantern.reader
+
+test "the page is made of the files in web/ and the engine" {
+    provide { std.sys.Host } {
+        let page = unpack(TEMPLATE)
+        let sources = assemble()?
+        assert page.len() > sources.len() && page.view_of()[..sources.len()].eq(sources)
+    }
+}
+
+test "a page ends with its settings and its data" {
+    let page = write_page(Settings { title: "<Yard>", query: "a \"b\"", group: "path" }, b"snapshot").into_str()?
+    assert page.contains("{\"title\":\"\\u003cYard>\",\"query\":\"a \\\"b\\\"\",\"group\":\"path\"}</script>")
+    let data = page.split("<script id=\"snapshot\" type=\"application/octet-stream\">")[1].split("<")[0].clone()
+    assert unpack(data) == b"snapshot".to_vec() && page.ends_with("</body></html>\n")
+}

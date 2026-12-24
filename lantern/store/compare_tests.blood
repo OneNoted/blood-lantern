@@ -1,0 +1,65 @@
+namespace lantern
+
+priv fn snapshot_of(files: [(str, str)]) -> Snapshot fails { Error } {
+    Snapshot.open(Snapshot.encode(entries_of(files)?, Totals { files: 1, ..PACK_TARGET })?)?
+}
+
+priv fn line_changes(path: str, before: str, after: str, query: str) -> LineChanges fails { Error } {
+    compare_lines(snapshot_of([(path.clone(), before.clone())])?, snapshot_of([(path.clone(), after.clone())])?, Query.parse(query)?, .None, 20)?
+}
+
+test "files are added, removed, modified or the same" {
+    let before = snapshot_of([("a/book.md", "one\r\n\nEast"), ("a/log", "same"), ("b/empty", ""), ("root", "end")])?
+    let after = snapshot_of([("a/book.md", "one\r\n\nWest"), ("a/log", "same"), ("c/new", "x y"), ("root", "")])?
+    let changes = compare_files(before, after, .None, 2)?
+    assert [changes.added, changes.removed, changes.modified, changes.unchanged] == [1, 1, 2, 1]
+    assert [change.path.clone() for change in changes.changes] == ["a/book.md", "b/empty"]
+    assert changes.changes[0].first is .Some(TextPlace { offset: 6, line: 3, column: 1 })
+    let only = compare_files(before, after, .Some("c"), 5)?
+    assert only.added == 1 && only.unchanged == 0 && only.changes[0].after is .Some(Totals { words: 2, .. })
+}
+
+test "the first difference is given in lines and byte columns" {
+    let cases: Vec<(str, str, [u64; 3])> = [
+        ("one\r\n雪a", "one\r\n雪b", [8, 2, 4]), ("\n", "\nsecond", [1, 2, 1]), ("é", "ê", [1, 1, 2]), ("hello", "", [0, 1, 1]),
+    ]
+    for (a, b, expected) in cases {
+        let place = first_difference(a, b)
+        assert [place.offset, place.line, place.column] == expected
+    }
+}
+
+test "equal lines in the same place are paired before moved ones" {
+    let first = line_changes("notes", "lamp\nlamp\nsky\nlamp\nlamp", "\nlamp\nlamp\nsky", "lamp")?
+    assert [first.retained, first.moved, first.removed, first.added] == [2, 1, 2, 0]
+    assert [change.source.line for change in first.changes] == [4, 5]
+    let second = line_changes("a", "same\nsame", "\n\nsame\nsame\nsame", "*")?
+    assert second.retained == 2 && second.moved == 2 && second.added == 1 && second.changes[0].source.line == 5
+}
+
+test "a line leaves a result when its place, its version or its spelling changes" {
+    let shifted = line_changes("story", "One\r\nlamp on\r\n", "Zero\nOne\nlamp on\n", "lamp")?
+    assert shifted.retained == 1 && shifted.moved == 1 && shifted.changes.is_empty()
+    let fixed = line_changes("story", "One\r\nlamp on\r\n", "Zero\nOne\nlamp on\n", "line:2 lamp")?
+    assert fixed.removed == 1 && fixed.changes[0].kind is .Removed && fixed.changes[0].source.origin == 5
+    let release = line_changes("news.md", "## v1.0.0\nlamp", "## v2.0.0\nlamp", "version:2.0.0 lamp")?
+    assert release.added == 1 && release.changes[0].source.line == 2
+    assert line_changes("a.blood", "fn call() {\nlamp()\n}", "fn call() {\nother()\n}", "ref:lamp")?.removed == 1
+    let spelled = line_changes("story", "lamp", "LAMP", "lamp")?
+    assert spelled.removed == 1 && spelled.changes[1].source.snippet == "LAMP"
+}
+
+test "a refresh reads only what changed" {
+    let old = entries_of([("a", "one"), ("b", "two"), ("c", "three")])?
+    let incoming: Vec<Source> = [Source { path: "b", text: "TWO" }, Source { path: "c", text: "three" }, Source { path: "d", text: "four" }]
+    let kept = refresh(old.clone(), incoming.clone(), [], false)?
+    assert [kept.added, kept.replaced, kept.dropped, kept.reused] == [1, 1, 0, 2]
+    assert [entry.source.path.clone() for entry in kept.entries] == ["a", "b", "c", "d"] && kept.entries[1].source.text == "TWO"
+    let pruned = refresh(old.clone(), incoming.clone(), [], true)?
+    assert pruned.dropped == 1 && pruned.entries.len() == 3
+    let dropped = refresh(old.clone(), [], ["a", "c"], false)?
+    assert dropped.dropped == 2 && dropped.entries.len() == 1
+    assert failure(try refresh(old.clone(), incoming.clone(), ["d"], false)).contains("twice")
+    assert failure(try refresh(old.clone(), [], ["x"], false)) == "no source is called x"
+    assert Snapshot.encode(kept.entries, PACK_TARGET)? == Snapshot.encode(entries_of([("a", "one"), ("b", "TWO"), ("c", "three"), ("d", "four")])?, PACK_TARGET)?
+}

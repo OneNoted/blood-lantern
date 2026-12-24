@@ -1,0 +1,153 @@
+namespace lantern
+
+@derive(Copy, Eq, std.Json, std.Name)
+@std.Json(rename_all: "lowercase")
+pub enum Change { Added, Removed, Modified }
+
+@derive(std.Json)
+pub struct FileChanges { pub added: u64, pub removed: u64, pub modified: u64, pub unchanged: u64, pub changes: Vec<FileChange> }
+
+@derive(std.Json)
+pub struct FileChange {
+    pub kind: Change
+    pub path: str
+    pub before: Option<Totals>
+    pub after: Option<Totals>
+    @std.Json(omit_empty: true)
+    pub first: Option<TextPlace>
+}
+
+@derive(Copy, std.Json)
+pub struct TextPlace { pub offset: u64, pub line: u64, pub column: u64 }
+
+@derive(std.Json)
+pub struct LineChanges { pub added: u64, pub removed: u64, pub retained: u64, pub moved: u64, pub changes: Vec<LineChange> }
+
+@derive(std.Json)
+pub struct LineChange { pub kind: Change, pub source: LineReport }
+
+priv struct Pair { path: str, before: Option<Entry>, after: Option<Entry> }
+
+pub fn compare_files(before: Snapshot, after: Snapshot, project: Option<str>, limit: u64) -> FileChanges fails { Error } {
+    let report = FileChanges { added: 0, removed: 0, modified: 0, unchanged: 0, changes: [] }
+    for pair in pair_entries(before, after, project)? {
+        if pair.before is .Some(a) && pair.after is .Some(b) && a.source.text == b.source.text {
+            report.unchanged += 1
+            continue
+        }
+        let kind = pair.change()
+        match kind {
+            .Added => { report.added += 1 },
+            .Removed => { report.removed += 1 },
+            .Modified => { report.modified += 1 },
+        }
+        if report.changes.len() < limit { report.changes.push(pair.file_change(kind)) }
+    }
+    report
+}
+
+priv fn pair_entries(before: Snapshot, after: Snapshot, project: Option<str>) -> Vec<Pair> fails { Error } {
+    let old = before.entries()?
+    let new = after.entries()?
+    let pairs: Vec<Pair> = []
+    let (i, j): (u64, u64) = (0, 0)
+    while i < old.len() || j < new.len() {
+        let order = if i == old.len() { Ordering.Greater } else if j == new.len() { Ordering.Less } else { old[i].source.path.cmp(new[j].source.path) }
+        let path = if order is .Greater { new[j].source.path.clone() } else { old[i].source.path.clone() }
+        let pair = Pair { path, before: .None, after: .None }
+        if !(order is .Greater) {
+            pair.before = .Some(old[i].clone())
+            i += 1
+        }
+        if !(order is .Less) {
+            pair.after = .Some(new[j].clone())
+            j += 1
+        }
+        if project is .Some(name) && project_of(pair.path) != name { continue }
+        pairs.push(pair)
+    }
+    pairs
+}
+
+priv fn Pair.change(pair: Pair) -> Change {
+    if pair.before is .None { .Added } else if pair.after is .None { .Removed } else { .Modified }
+}
+
+priv fn Pair.file_change(pair: Pair, kind: Change) -> FileChange {
+    let change = FileChange { kind, path: pair.path.clone(), before: .None, after: .None, first: .None }
+    if pair.before is .Some(a) { change.before = .Some(a.totals) }
+    if pair.after is .Some(b) { change.after = .Some(b.totals) }
+    if pair.before is .Some(a) && pair.after is .Some(b) { change.first = .Some(first_difference(a.source.text, b.source.text)) }
+    change
+}
+
+pub fn first_difference(a: str, b: str) -> TextPlace {
+    let place = TextPlace { offset: 0, line: 1, column: 1 }
+    while place.offset < std.num.min(a.len(), b.len()) && a.byte(place.offset) == b.byte(place.offset) {
+        place.column = if a.byte(place.offset) == '\n' { 1 } else { place.column + 1 }
+        if place.column == 1 { place.line += 1 }
+        place.offset += 1
+    }
+    place
+}
+
+pub fn compare_lines(before: Snapshot, after: Snapshot, query: Query, project: Option<str>, limit: u64) -> LineChanges fails { Error } {
+    let report = LineChanges { added: 0, removed: 0, retained: 0, moved: 0, changes: [] }
+    for pair in pair_entries(before, after, project)? {
+        let old = matching_lines(pair.before, query)?
+        let new = matching_lines(pair.after, query)?
+        report.pair_lines(mut old, mut new)
+        for line in move old { report.note(.Removed, move line, limit) }
+        for line in move new { report.note(.Added, move line, limit) }
+    }
+    report
+}
+
+priv struct MatchingLine { number: u64, text: str, source: LineReport }
+
+priv fn matching_lines(side: Option<Entry>, query: Query) -> Vec<Option<MatchingLine>> fails { Error } {
+    let .Some(entry) = side else { return [] }
+    let library = Library.Loaded([entry.index()?])
+    let found = library.find(query.clone())?
+    let reports = library.results(found, in_source_order(found.hits), Page { skip: 0, limit: std.u64.MAX, context: 0 })?
+    let lines: Vec<Option<MatchingLine>> = []
+    for report in move reports.hits {
+        let text = entry.source.text[report.origin..report.origin + report.bytes].clone()
+        lines.push(.Some(MatchingLine { number: report.line, text, source: report }))
+    }
+    lines
+}
+
+priv fn LineChanges.pair_lines(mut report: LineChanges, mut old: Vec<Option<MatchingLine>>, mut new: Vec<Option<MatchingLine>>) {
+    let waiting: Map<str, Vec<u64>> = Map.new()
+    let places: Map<u64, u64> = Map.new()
+    for i in 0..old.len() { if old[i] is .Some(line) { places.insert(line.number, i) } }
+    for j in 0..new.len() {
+        let .Some(line) = new[j] else { continue }
+        let i = places.get_cloned(line.number) ?? continue
+        if old[i] is .Some(same) && same.text == line.text {
+            old[i] = .None
+            new[j] = .None
+            report.retained += 1
+        }
+    }
+    for back in 0..old.len() {
+        let i = old.len() - 1 - back
+        if old[i] is .Some(line) { waiting.push_entry(line.text.clone(), i) }
+    }
+    for j in 0..new.len() {
+        let .Some(line) = new[j] else { continue }
+        let at = waiting.index_of_opt(line.text) ?? continue
+        let i = waiting.pop_at(at) ?? continue
+        old[i] = .None
+        new[j] = .None
+        report.retained += 1
+        report.moved += 1
+    }
+}
+
+priv fn LineChanges.note(mut report: LineChanges, kind: Change, move left: Option<MatchingLine>, limit: u64) {
+    let .Some(line) = move left else { return }
+    if kind is .Added { report.added += 1 } else { report.removed += 1 }
+    if report.changes.len() < limit { report.changes.push(LineChange { kind, source: line.source }) }
+}

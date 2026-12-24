@@ -1,0 +1,96 @@
+namespace lantern
+
+@derive(std.Json)
+pub struct OutlineEntry { pub path: str, pub scope: ScopeReport }
+
+pub fn Library.outline(library: Library) -> Vec<OutlineEntry> fails { Error } {
+    let entries: Vec<OutlineEntry> = []
+    for number in 0..library.len() {
+        library.with_pack(number) { index =>
+            for scope in index.scopes { entries.push(OutlineEntry { path: index.sources[scope.file].path.clone(), scope: scope.report() }) }
+        }?
+    }
+    entries
+}
+
+@derive(std.Json)
+pub struct Links { pub distinct: u64, pub names: Vec<LinkedName> }
+
+@derive(std.Json)
+pub struct LinkedName {
+    pub name: str
+    pub start: u64
+    pub end: u64
+    pub here: u64
+    pub definitions: Sites
+    pub references: Sites
+}
+
+@derive(std.Json)
+pub struct Sites {
+    pub count: u64
+    @std.Json(omit_empty: true)
+    pub first: Option<Site>
+}
+
+@derive(std.Json)
+pub struct Site { pub path: str, pub line: u64, pub start: u64, pub end: u64 }
+
+pub const MAX_NAMES: u64 = 100
+
+pub fn Library.links(library: Library, path: str, line: u64) -> Links fails { Error } {
+    let own = library.find_source(path)?
+    let links = library.with_pack(own) { index =>
+        match index.find_line(path, line)? {
+            .Indexed(row) => index.names_on(row),
+            .Wordless(_) => Links { distinct: 0, names: [] },
+        }
+    }?
+    for number in 0..library.len() {
+        library.with_pack(number) { index =>
+            for link in mut links.names {
+                index.count_sites(index.definitions, link.name.clone(), mut link.definitions)
+                index.count_sites(index.references, link.name.clone(), mut link.references)
+            }
+        }?
+    }
+    links
+}
+
+priv fn Index.names_on(index: Index, row: u64) -> Links {
+    let names: Map<str, LinkedName> = Map.new()
+    note_names(index.definitions, row, mut names)
+    note_names(index.references, row, mut names)
+    let sorted = names.values()
+    sorted.sort_by { a, b => a.start.cmp(b.start) }
+    let distinct = sorted.len()
+    sorted.truncate(MAX_NAMES)
+    Links { distinct, names: sorted }
+}
+
+priv fn note_names(sites: Map<str, Vec<Posting>>, row: u64, mut names: Map<str, LinkedName>) {
+    let none = Sites { count: 0, first: .None }
+    sites.for_each { name, postings =>
+        for posting in in_row(postings, row) {
+            let Span { start, end } = posting.span()
+            let fresh = LinkedName { name: name.clone(), start, end, here: 0, definitions: none.clone(), references: none.clone() }
+            let known = names.take_or(name, fresh)
+            known.here += 1
+            if start < known.start {
+                known.start = start
+                known.end = end
+            }
+            names.insert(name.clone(), known)
+        }
+    }
+}
+
+priv fn Index.count_sites(index: Index, sites: Map<str, Vec<Posting>>, name: str, mut found: Sites) {
+    let .Some(postings) = sites.get_view(name) else { return }
+    if found.first is .None {
+        let Span { start, end } = postings[0].span()
+        let line = index.lines[postings[0].row()]
+        found.first = .Some(Site { path: index.path(line).to_owned(), line: line.number, start, end })
+    }
+    found.count += postings.len()
+}

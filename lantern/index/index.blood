@@ -1,0 +1,95 @@
+namespace lantern
+
+@derive(std.Json)
+pub struct Source { pub path: str, pub text: str }
+
+@derive(Copy)
+pub struct Line {
+    pub file: u64
+    pub number: u64
+    pub origin: u64
+    pub size: u64
+    pub words: u64 = 0
+    pub scope: Option<u64> = .None
+    pub fenced: bool = false
+}
+
+pub struct Index {
+    pub sources: Vec<Source> = []
+    pub lines: Vec<Line> = []
+    pub scopes: Vec<Scope> = []
+    pub totals: Totals = Totals { files: 0, bytes: 0, lines: 0, words: 0 }
+    priv words: Map<str, Vec<Posting>> = Map.new()
+    priv definitions: Map<str, Vec<Posting>> = Map.new()
+    priv references: Map<str, Vec<Posting>> = Map.new()
+}
+
+pub fn Index.add(mut index: Index, move source: Source) fails { Error } {
+    index.add_words(move source)?
+    index.read_outline(index.sources.len() - 1)
+}
+
+fn Index.add_words(mut index: Index, move source: Source) fails { Error } {
+    let totals = index.totals.plus(measure_source(source.path, source.text)?)
+    totals.check("one index", PACK_LIMIT)?
+    if index.find_source(source.path) is .Some(_) { fail .Repeated(source.path) }
+    index.totals = totals
+    let file = index.sources.len()
+    let cursor = TextCursor {}
+    while next_line(source.text, mut cursor) is .Some(line) {
+        let words = split_words(source.text[line.origin..line.origin + line.size])
+        if words.is_empty() { continue }
+        let row = index.lines.len()
+        index.lines.push(Line { file, number: line.number, origin: line.origin, size: line.size, words: words.len() })
+        let nth: u64 = 0
+        for word in move words {
+            let Word { key, span } = move word
+            index.words.push_entry(key, Posting.new(row, nth, span))
+            nth += 1
+        }
+    }
+    index.sources.push(source)
+}
+
+pub fn Index.find_source(index: Index, path: str) -> Option<u64> {
+    index.sources.find_index { source => source.path == path }
+}
+
+pub fn Index.path(index: Index, line: Line) -> view str { index.sources[line.file].path }
+
+pub fn Index.text(index: Index, line: Line) -> view str {
+    index.sources[line.file].text[line.origin..line.origin + line.size]
+}
+
+pub fn Index.find_line(index: Index, path: str, number: u64) -> LineAt fails { Error } {
+    let file = index.find_source(path) ?? fail .Missing(path.clone())
+    let row = index.lines.view_of().partition_point { line => line.file < file || line.file == file && line.number < number }
+    if row < index.lines.len() && index.lines[row].file == file && index.lines[row].number == number {
+        return .Indexed(row)
+    }
+    let cursor = TextCursor {}
+    while next_line(index.sources[file].text, mut cursor) is .Some(line) {
+        if line.number == number {
+            return .Wordless(Line { file, number, origin: line.origin, size: line.size })
+        }
+    }
+    fail .NoLine { path: path.clone(), line: number }
+}
+
+@derive(Copy)
+pub enum LineAt { Indexed { row: u64 }, Wordless { line: Line } }
+
+@derive(Copy)
+struct FileLine { at: TextLine, row: Option<u64> }
+
+fn Index.lines_of(index: Index, file: u64) -> Vec<FileLine> {
+    let lines: Vec<FileLine> = []
+    let row = index.lines.view_of().partition_point { line => line.file < file }
+    let cursor = TextCursor {}
+    while next_line(index.sources[file].text, mut cursor) is .Some(at) {
+        let has_words = row < index.lines.len() && index.lines[row].number == at.number
+        lines.push(FileLine { at, row: if has_words { .Some(row) } else { .None } })
+        if has_words { row += 1 }
+    }
+    lines
+}

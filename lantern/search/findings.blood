@@ -1,0 +1,64 @@
+namespace lantern
+
+pub struct Findings {
+    pub query: Query
+    pub corpus: Corpus
+    pub hits: Vec<Hit>
+    proofs: Vec<Proof>
+}
+
+@derive(Copy)
+pub struct Hit { pub pack: u64, pub row: u64, pub score: u64, pub best: Span, priv proofs: Span }
+
+@derive(Copy)
+pub struct Proof { pub clause: u64, pub count: u64, pub first: Span, pub points: u64 }
+
+pub fn Library.find(library: Library, move query: Query) -> Findings fails { Error } {
+    let found = Findings { corpus: Corpus.new(query), query, hits: [], proofs: [] }
+    for number in 0..library.len() { library.with_pack(number) { index => found.survey(number, index) }? }
+    found.rank()
+    found
+}
+
+pub fn Findings.proofs_of(found: Findings, hit: Hit) -> [Proof] { found.proofs.view_of()[hit.proofs.start..hit.proofs.end] }
+
+priv fn Findings.survey(mut found: Findings, pack: u64, index: Index) {
+    let matches = index.match_query(found.query)
+    found.corpus.add(index, matches)
+    let next = Vec.filled<u64>(matches.hits.len(), 0)
+    matches.rows().for_each_set { row =>
+        let start = found.proofs.len()
+        for clause in 0..matches.hits.len() {
+            if !matches.evidence[clause].get(row) { continue }
+            while matches.hits[clause][next[clause]].row < row { next[clause] += 1 }
+            let line = matches.hits[clause][next[clause]]
+            found.proofs.push(Proof { clause, count: line.count, first: line.first, points: 0 })
+        }
+        let words = Span { start: 0, end: index.lines[row].words }
+        found.hits.push(Hit { pack, row, score: 0, best: words, proofs: Span { start, end: found.proofs.len() } })
+    }
+}
+
+priv fn Findings.rank(mut found: Findings) {
+    let weights = found.corpus.weights(found.query)
+    for hit in mut found.hits {
+        let length = hit.best.end
+        hit.best = Span { start: 0, end: 0 }
+        let most: u64 = 0
+        for i in hit.proofs.start..hit.proofs.end {
+            let proof = found.proofs[i]
+            let points = weights[proof.clause].points(found.corpus, proof.count, length)
+            found.proofs[i].points = points
+            hit.score += points
+            if points > most || points == most && proof.first.start < hit.best.start { hit.best = proof.first }
+            most = std.num.max(most, points)
+        }
+    }
+    found.hits.sort_by { a, b => b.score.cmp(a.score) }
+}
+
+pub fn in_source_order(hits: [Hit]) -> Vec<Hit> {
+    let ordered = hits.to_vec()
+    ordered.sort_by { a, b => a.pack.cmp(b.pack).then(a.row.cmp(b.row)) }
+    ordered
+}

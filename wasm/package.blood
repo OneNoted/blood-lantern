@@ -1,0 +1,6 @@
+Package {
+    name: "lantern.wasm"
+    caps: []
+    deps: [Dep { name: "lantern", caps: [] }]
+    ffi: Ffi { symbols: ["lantern_*"] }
+}
