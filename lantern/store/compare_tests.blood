@@ -59,7 +59,7 @@ test "a refresh reads only what changed" {
     assert pruned.dropped == 1 && pruned.entries.len() == 3
     let dropped = refresh(old.clone(), Edits { incoming: [], drop: ["a", "c"], prune: false })?
     assert dropped.dropped == 2 && dropped.entries.len() == 1
-    assert failure(try refresh(old.clone(), Edits { incoming: incoming.clone(), drop: ["d"], prune: false })).contains("twice")
+    assert failure(try refresh(old.clone(), Edits { incoming: incoming.clone(), drop: ["d"], prune: false })).contains("stored and dropped")
     assert failure(try refresh(old.clone(), Edits { incoming: [], drop: ["x"], prune: false })) == "no source is called x"
     assert Snapshot.encode(kept.entries, PACK_TARGET)? == Snapshot.encode(entries_of([("a", "one"), ("b", "TWO"), ("c", "three"), ("d", "four")])?, PACK_TARGET)?
 }

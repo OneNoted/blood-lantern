@@ -36,6 +36,7 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
             build(output, selection.entries(input)?, dry_run)?
         },
         .Update { snapshot, paths, drop, stdin, prune, selection, dry_run } => {
+            for path in drop { if stdin == .Some(path.clone()) { fail lantern.Error.Source { path: path.clone(), reason: "it cannot be stored and dropped at once" } } }
             let edits = lantern.Edits { incoming: selection.sources(paths, stdin)?, drop: drop.clone(), prune }
             let done = show_refresh(update(snapshot, edits, dry_run)?)
             print(if dry_run { "would change: $done\n" } else { "$done\n" })?

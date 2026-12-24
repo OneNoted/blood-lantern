@@ -14,7 +14,8 @@ pub fn refresh(move old: Vec<Entry>, move edits: Edits) -> Refresh fails { Error
     let Edits { incoming, drop, prune } = move edits
     let sources: Map<str, Source> = Map.new()
     for source in move incoming {
-        if sources.contains(source.path) || drop.any({ path => path == source.path }) { fail .Repeated(source.path) }
+        if sources.contains(source.path) { fail .Repeated(source.path) }
+        if drop.any({ path => path == source.path }) { fail .Source { path: source.path, reason: "it cannot be stored and dropped at once" } }
         sources.insert(source.path.clone(), source)
     }
     for path in drop { if !old.any({ entry => entry.source.path == path }) { fail .Missing(path.clone()) } }

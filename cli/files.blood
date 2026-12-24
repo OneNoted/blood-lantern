@@ -63,6 +63,7 @@ fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>) -> 
     let kept = [source.path.clone() for source in sources]
     selection.check_projects(kept)?
     if stdin is .Some(path) {
+        let _ = lantern.measure_source(path, "")?
         let bytes = std.bytes.Bytes.new()
         while bytes.len() <= lantern.FILE_BYTES && std.sys.Stdio.read_in(mut bytes)? > 0 {}
         sources.push(lantern.Source.from_bytes(path, bytes.into_vec())?)
