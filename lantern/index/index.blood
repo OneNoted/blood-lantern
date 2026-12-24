@@ -31,12 +31,17 @@ pub struct Index {
 }
 
 pub fn Index.add(mut index: Index, move source: Source) fails { Error } {
-    index.add_words(move source)?
+    let size = measure_source(source.path, source.text)?
+    index.add_measured(move source, size)?
+}
+
+fn Index.add_measured(mut index: Index, move source: Source, size: Totals) fails { Error } {
+    index.add_words(move source, size)?
     index.read_outline(index.sources.len() - 1)
 }
 
-fn Index.add_words(mut index: Index, move source: Source) fails { Error } {
-    let totals = index.totals.plus(measure_source(source.path, source.text)?)
+fn Index.add_words(mut index: Index, move source: Source, size: Totals) fails { Error } {
+    let totals = index.totals.plus(size)
     totals.check("one index", PACK_LIMIT)?
     if index.find_source(source.path) is .Some(_) { fail .Repeated(source.path) }
     index.totals = totals

@@ -13,13 +13,13 @@ pub fn Library.of(move sources: Vec<Source>) -> Library fails { Error } {
     let packs: Vec<Index> = [Index {}]
     let totals = Totals.default()
     for source in move sources {
-        let more = measure_source(source.path, source.text)?
-        totals = totals.plus(more)
+        let size = measure_source(source.path, source.text)?
+        totals = totals.plus(size)
         totals.check("a search", LIBRARY_LIMIT)?
         if packs.any({ pack => pack.find_source(source.path) is .Some(_) }) { fail .Repeated(source.path) }
-        if !packs[packs.len() - 1].totals.plus(more).fits(PACK_LIMIT) { packs.push(Index {}) }
+        if !packs[packs.len() - 1].totals.plus(size).fits(PACK_LIMIT) { packs.push(Index {}) }
         let last = packs.len() - 1
-        packs[last].add(move source)?
+        packs[last].add_measured(move source, size)?
     }
     .Loaded(packs)
 }

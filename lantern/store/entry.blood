@@ -8,7 +8,8 @@ pub struct Entry {
 
 pub fn Entry.encode(move source: Source) -> Entry fails { Error } {
     let index = Index {}
-    index.add_words(move source)?
+    let size = measure_source(source.path, source.text)?
+    index.add_words(move source, size)?
     let postings: Vec<u8> = []
     let word_ids: Vec<u64> = []
     let words: u64 = 0
