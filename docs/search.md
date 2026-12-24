@@ -3,9 +3,9 @@
 ## Expressions
 
 ```sh
-mise run run -- plan '("signal box" OR lamp) NOT line:3'
-mise run run -- search --explain '("signal box" OR lamp) NOT line:3' examples/platform.txt
-mise run run -- count 'key ext:txt' examples/platform.txt
+build/lantern plan '("signal box" OR lamp) NOT line:3'
+build/lantern search --explain '("signal box" OR lamp) NOT line:3' examples/platform.txt
+build/lantern count 'key ext:txt' examples/platform.txt
 ```
 
 Each nonempty tokenized line is a separate document. A result always refers to that line in the original file. Across files, earlier arguments take precedence when scores tie. Within one file, earlier lines win ties.
@@ -42,10 +42,10 @@ A query accepts at most 1024 bytes, 160 lexical tokens, 96 evaluation operations
 ## Word completion and distance
 
 ```sh
-mise run run -- suggest --limit 3 '*' examples/platform.txt
-mise run run -- suggest --json ke examples/platform.txt
-mise run run -- search --explain '"signal box" BEFORE/4 lamp' examples/platform.txt
-mise run run -- search 'lamp NEAR/5 sig*' examples/platform.txt
+build/lantern suggest --limit 3 '' examples/platform.txt
+build/lantern suggest --json ke examples/platform.txt
+build/lantern search --explain '"signal box" BEFORE/4 lamp' examples/platform.txt
+build/lantern search 'lamp NEAR/5 sig*' examples/platform.txt
 ```
 
 `suggest` accepts a single prefix or `*` for all terms. A binary search locates the first candidate in the sorted vocabulary. Completions favor terms on more distinct lines, then terms with more total occurrences. Ties use ascending UTF-8 byte order. The report gives the complete number of candidates and up to `--limit` entries, default 10. JSON entries contain `word`, `lines` and `uses`.
@@ -74,7 +74,7 @@ The highest contribution determines the highlighted span, using the earliest byt
 ## Machine-readable results
 
 ```sh
-mise run run -- search --json --limit 2 --explain '"signal box" OR lamp' examples/platform.txt
+build/lantern search --json --limit 2 --explain '"signal box" OR lamp' examples/platform.txt
 ```
 
 The report contains `total` and a ranked `hits` array. Each hit has `path`, one-based `line`, integer `score`, `snippet` and original line length in `bytes`. `offset` is the zero-based start of the snippet. `start` and `end` are zero-based, half-open byte offsets into the original line. A filter-only hit has both offsets at zero. Convert to byte coordinates within the snippet by subtracting `offset` and clipping at the snippet's byte length.

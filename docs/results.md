@@ -3,11 +3,11 @@
 ## Count first, then narrow the query
 
 ```sh
-mise run run -- scan tour.lnt examples/yard
-mise run run -- facets --index tour.lnt path 'lamp OR box'
-mise run run -- facets --index tour.lnt --limit 3 --json scope 'lamp OR box'
-mise run run -- facets --index tour.lnt version 'lamp OR box'
-mise run run -- search --index tour.lnt --spans --context 1 'section:fixed lamp'
+build/lantern build tour.lnt examples/yard
+build/lantern facets --index tour.lnt path 'lamp OR box'
+build/lantern facets --index tour.lnt --limit 3 --json scope 'lamp OR box'
+build/lantern facets --index tour.lnt version 'lamp OR box'
+build/lantern search --index tour.lnt --context 1 'section:fixed lamp'
 ```
 
 The same words occur in the log, handbook and release notes. The first command after the scan counts every matching line by source. Grouping by scope separates the manual's signal box instructions from its platform display. The plain log has no section and contributes to `missing`. The version report isolates the release note. Use that result to choose a narrower query.
@@ -34,11 +34,11 @@ With `--collection` the CLI combines groups from every pack before applying the 
 ## Explain a specific line
 
 ```sh
-mise run run -- why 'lamp NOT night' examples/platform.txt 4
-mise run run -- why 'NOT night' examples/platform.txt 2
-mise run run -- why --json --index tour.lnt 'lamp OR "signal box"' handbook.md 7
-mise run run -- collect shelf.lnc examples/yard --pack-files 1
-mise run run -- why --collection shelf.lnc 'section:fixed lamp' releases/v2.4.0.md 11
+build/lantern why 'lamp NOT night' examples/platform.txt:4
+build/lantern why 'NOT night' examples/platform.txt:2
+build/lantern why --json --index tour.lnt 'lamp OR "signal box"' handbook.md:7
+build/lantern build shelf.lnc examples/yard
+build/lantern why --index shelf.lnc 'section:fixed lamp' releases/v2.4.0.md:11
 ```
 
 Use `why QUERY PATH LINE` to diagnose a known location. A physical line starts at one. With `--index` or `--collection` supply the exact stored label. Without a snapshot the command treats the file as the entire corpus. Use the same input as your original search to compare scores directly. A collection trace surveys every pack for global term frequencies and then reopens the target pack, including when that pack has no results.
@@ -60,9 +60,9 @@ Each JSON `steps` entry has an `op` and Boolean `value`. A leaf references `clau
 ## Page through the ranking
 
 ```sh
-mise run run -- search --limit 1 --page first lamp examples/platform.txt
-mise run run -- search --limit 1 --page p1.2285505180.1202.2.775095335 lamp examples/platform.txt
-mise run run -- search --collection shelf.lnc --page first --limit 2 --json 'lamp OR door'
+build/lantern search --limit 1 lamp examples/platform.txt
+build/lantern search --limit 1 --skip 1 lamp examples/platform.txt
+build/lantern search --index shelf.lnc --limit 2 --json 'lamp OR door'
 ```
 
 Begin with `--page first`. Copy the value after `next=` into the next call's `--page` option. The second command above uses the cursor from the first with the included platform instructions. The last page says `next=end`. In JSON, `next` is a string or `null` on the final page. `skipped` counts earlier matches and `total` counts the entire result set. A query with zero matches still exits with status 1.
@@ -74,9 +74,9 @@ Keep the query and ordered source labels and contents stable. A new pack layout 
 ## Inspect the surrounding text
 
 ```sh
-mise run run -- search --context 2 brass examples/platform.txt
-mise run run -- search --spans --limit 1 'the OR "signal box" OR lam*' examples/platform.txt
-mise run run -- search --context 1 --spans --explain --json 'def:tokenize OR ref:tokenize' src/index.blood src/segment.blood
+build/lantern search --context 2 brass examples/platform.txt
+build/lantern search --limit 1 'the OR "signal box" OR lam*' examples/platform.txt
+build/lantern search --context 1 --explain --json 'def:split_words OR ref:split_words' lantern/index/index.blood lantern/index/words.blood
 ```
 
 `search` and `session` accept `--context N` for one to five physical lines on either side of every retained hit. A marker points to the selected line. Neighbors include empty or punctuation-only lines. They stop at file boundaries and never affect the score. Two adjacent hits can show the same lines as context.

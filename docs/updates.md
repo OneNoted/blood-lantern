@@ -5,11 +5,11 @@ These commands edit one index in place. For a multi-pack snapshot use [increment
 ## Scan a directory
 
 ```sh
-mise run run -- scan yard.lnt examples/yard --dry-run
-mise run run -- scan yard.lnt examples/yard
-mise run run -- sources yard.lnt --json
-mise run run -- search --index yard.lnt 'door OR "brass key"'
-mise run run -- show yard.lnt logs/saturday.txt > saturday.txt
+build/lantern build yard.lnt examples/yard --dry-run
+build/lantern build yard.lnt examples/yard
+build/lantern sources --index yard.lnt --json
+build/lantern search --index yard.lnt 'door OR "brass key"'
+build/lantern show yard.lnt logs/saturday.txt > saturday.txt
 ```
 
 The three [yard files](../examples/yard/handbook.md) have labels relative to the selected root. The full labels sort in byte order. You can move the root and scan it again with identical results. `sources` lists each label, original and encoded byte counts, searchable lines and tokens. Use `--json` for exact names, including embedded whitespace.
@@ -21,11 +21,11 @@ The default extensions are `blood,md,markdown,mdx,txt,rst,adoc,toml,log,c,h,rs,g
 ## Refresh a tree
 
 ```sh
-mise run run -- sync yard.lnt examples/yard
-mise run run -- sync yard.lnt examples/yard --ext md --prune --dry-run
-mise run run -- sync yard.lnt examples/yard --ext md --prune
-mise run run -- sync yard.lnt examples/yard
-mise run run -- verify yard.lnt
+build/lantern update yard.lnt examples/yard
+build/lantern update yard.lnt examples/yard --ext md --prune --dry-run
+build/lantern update yard.lnt examples/yard --ext md --prune
+build/lantern update yard.lnt examples/yard
+build/lantern verify yard.lnt
 ```
 
 An ordinary sync refreshes the selected files while retaining absent labels. It reads their current bytes for comparison, so a change of the same size is visible even if the timestamp is preserved. It also ignores the live archive's device and inode when they occur within the tree.
@@ -35,12 +35,12 @@ An ordinary sync refreshes the selected files while retaining absent labels. It 
 ## Edit particular labels
 
 ```sh
-mise run run -- build cards.lnt examples/platform.txt
-mise run run -- update cards.lnt examples/yard/handbook.md
-mise run run -- update cards.lnt --stdin bulletin < examples/yard/logs/saturday.txt
-mise run run -- update cards.lnt --dry-run --drop examples/platform.txt
-mise run run -- update cards.lnt --drop examples/platform.txt
-mise run run -- sources cards.lnt
+build/lantern build cards.lnt examples/platform.txt
+build/lantern update cards.lnt examples/yard/handbook.md
+build/lantern update cards.lnt --stdin bulletin < examples/yard/logs/saturday.txt
+build/lantern update cards.lnt --dry-run --drop examples/platform.txt
+build/lantern update cards.lnt --drop examples/platform.txt
+build/lantern sources --index cards.lnt
 ```
 
 `update` uses each file argument verbatim as both its input path and label. Replacing a label retains its position. New labels append in argument order. Use `--stdin LABEL` once to read from a pipe or redirect a file under a different label. This also lets you replace a relative tree entry from outside the root. End options with `--` before a filename beginning with two dashes.

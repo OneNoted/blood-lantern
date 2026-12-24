@@ -4,20 +4,20 @@ Lantern is a local full-text search engine written in Blood. Search a source tre
 
 ## Build
 
-Install [mise](https://mise.jdx.dev/) and review [mise.toml](mise.toml). Mise builds the pinned [Transfusion](https://github.com/AfkaraLP/transfusion) interpreter once.
+Install [Blood](https://blood-lang.org) and build the program.
 
 ```sh
-mise trust
-mise install
-mise run test
-mise run run -- --help
+blood pkg update
+mkdir -p build
+blood build -o build/lantern
+build/lantern --help
 ```
 
 ## Open a searchable book
 
 ```sh
-mise run run -- scan book.lnt examples/yard
-mise run run -- export book.lnt book.html --title 'Bracken Yard' --query 'lamp OR "signal box"'
+build/lantern build book.lnt examples/yard
+build/lantern export book.html --index book.lnt --title 'Bracken Yard' --query 'lamp OR "signal box"'
 ```
 
 Open `book.html` locally. Pick a match to jump to the line, inspect its score and browse the original file. Press `/` to search again or `?` to see examples. The [offline reader](docs/browser.md) includes the complete source text and paths, plus a JavaScript query engine. The file works without a server.
@@ -25,21 +25,21 @@ Open `book.html` locally. Pick a match to jump to the line, inspect its score an
 ## Search a larger tree
 
 ```sh
-mise run run -- collect books.lnc examples/yard --pack-files 1
-mise run run -- packs books.lnc
-mise run run -- search --collection books.lnc --explain 'lamp OR "signal box"'
-mise run run -- export --collection books.lnc books.html --title 'Railway library' --group project --query lamp
+build/lantern build books.lnc examples/yard
+build/lantern sources --index books.lnc
+build/lantern search --index books.lnc --explain 'lamp OR "signal box"'
+build/lantern export books.html --index books.lnc --title 'Railway library' --group project --query lamp
 ```
 
-A [collection](docs/collections.md) combines multiple indexes in one file. Each source stays in a single pack. Search uses the same ranking across the whole tree and opens one pack at a time. Omit `--pack-files 1` for normal use. Open `books.html` to search across the collection. The initial query groups matching lines by top-level project. Run `mise run bench` for a disposable 2,000-file check or `mise run bench-reader` to exercise the exported book with Node.js.
+A [collection](docs/collections.md) combines multiple indexes in one file. Each source stays in a single pack. Search uses the same ranking across the whole tree and opens one pack at a time. Omit `--pack-files 1` for normal use. Open `books.html` to search across the collection. The initial query groups matching lines by top-level project.
 
 ## Choose projects to include
 
 ```sh
-mise run run -- facets --collection books.lnc project 'lamp OR door'
-mise run run -- search --collection books.lnc 'project:releases lamp'
-mise run run -- subset books.lnc manuals.lnc --project . --project releases --ext md
-mise run run -- sources --collection manuals.lnc --json
+build/lantern facets --index books.lnc project 'lamp OR door'
+build/lantern search --index books.lnc 'project:releases lamp'
+build/lantern build manuals.lnc --index books.lnc --project . --project releases --ext md
+build/lantern sources --index manuals.lnc --json
 ```
 
 A [project](docs/collections.md#choose-projects) is the first directory of a stored path. The root handbook belongs to `.`. The smaller book keeps the handbook and release notes and leaves the Saturday log behind.
@@ -47,9 +47,10 @@ A [project](docs/collections.md#choose-projects) is the first directory of a sto
 ## Refresh a collection and compare results
 
 ```sh
-mise run run -- collect refreshed.lnc examples/yard --reuse manuals.lnc
-mise run run -- changes manuals.lnc refreshed.lnc
-mise run run -- changes manuals.lnc refreshed.lnc --query 'lamp OR door' --json
+cp manuals.lnc refreshed.lnc
+build/lantern update refreshed.lnc examples/yard --prune
+build/lantern changes manuals.lnc refreshed.lnc
+build/lantern changes manuals.lnc refreshed.lnc --query 'lamp OR door' --json
 ```
 
 The new snapshot reuses the Markdown segments and adds the Saturday log. Compare [what changed](docs/changes.md) by source bytes or by the matching lines that entered and left the result set.
@@ -57,10 +58,10 @@ The new snapshot reuses the Markdown segments and adds the Saturday log. Compare
 ## Search the platform manual
 
 ```sh
-mise run run -- search --explain '"signal box" OR lamp' examples/platform.txt
-mise run run -- search --limit 1 --json 'key ext:txt' examples/platform.txt
-mise run run -- count 'lamp NOT night' examples/platform.txt
-mise run run -- plan '(key OR lamp) path:platform'
+build/lantern search --explain '"signal box" OR lamp' examples/platform.txt
+build/lantern search --limit 1 --json 'key ext:txt' examples/platform.txt
+build/lantern count 'lamp NOT night' examples/platform.txt
+build/lantern plan '(key OR lamp) path:platform'
 ```
 
 The first search ranks the line containing both clues highest and shows which words contributed points. Use `--limit` to choose 1–100 results, default 10. The [search reference](docs/search.md) explains Boolean operators, filters, integer BM25 weights and JSON offsets.
@@ -68,8 +69,8 @@ The first search ranks the line containing both clues highest and shows which wo
 ## Inspect an omitted match
 
 ```sh
-mise run run -- why 'lamp NOT night' examples/platform.txt 4
-mise run run -- search --page first --limit 1 lamp examples/platform.txt
+build/lantern why 'lamp NOT night' examples/platform.txt:4
+build/lantern search --limit 1 lamp examples/platform.txt
 ```
 
 Line four contains both `lamp` and `night`. The [line trace](docs/results.md#explain-a-specific-line) shows the effect of `NOT` and why neither term earns points here. For a longer list, [resume a ranked search](docs/results.md#page-through-the-ranking) with the returned cursor.
@@ -77,9 +78,9 @@ Line four contains both `lamp` and `night`. The [line trace](docs/results.md#exp
 ## Find nearby words
 
 ```sh
-mise run run -- suggest --json si examples/platform.txt
-mise run run -- search 'sig* AND ke*' examples/platform.txt
-mise run run -- search --explain '"signal box" BEFORE/4 lamp' examples/platform.txt
+build/lantern suggest --json si examples/platform.txt
+build/lantern search 'sig* AND ke*' examples/platform.txt
+build/lantern search --explain '"signal box" BEFORE/4 lamp' examples/platform.txt
 ```
 
 `BEFORE/4` allows up to four words between the phrase and the lamp. Use `NEAR/4` to accept either order. [Word completion and distance](docs/search.md#word-completion-and-distance) explains how repeated words and overlapping phrases count.
@@ -87,10 +88,10 @@ mise run run -- search --explain '"signal box" BEFORE/4 lamp' examples/platform.
 ## Save a snapshot
 
 ```sh
-mise run run -- build platform.lnt examples/platform.txt
-mise run run -- verify platform.lnt
-mise run run -- search --index platform.lnt 'lamp NOT night'
-mise run run -- session --index platform.lnt
+build/lantern build platform.lnt examples/platform.txt
+build/lantern verify platform.lnt
+build/lantern search --index platform.lnt 'lamp NOT night'
+build/lantern session --index platform.lnt
 ```
 
 The [archive](docs/archive.md) includes complete source text and paths. Search it without access to the original files. In the session, enter one query per line. Type `:quit` to leave a text terminal. Use `session --json` for a JSON Lines stream over a pipe.
@@ -98,10 +99,10 @@ The [archive](docs/archive.md) includes complete source text and paths. Search i
 ## Search a directory
 
 ```sh
-mise run run -- scan yard.lnt examples/yard
-mise run run -- search --index yard.lnt 'door OR "brass key"'
-mise run run -- sources yard.lnt
-mise run run -- sync yard.lnt examples/yard --dry-run
+build/lantern build yard.lnt examples/yard
+build/lantern search --index yard.lnt 'door OR "brass key"'
+build/lantern sources --index yard.lnt
+build/lantern update yard.lnt examples/yard --dry-run
 ```
 
 The [update guide](docs/updates.md) covers changed sources, indexing an editor buffer over stdin and optional pruning. Tree scans use sorted, root-relative paths. Only new or changed files are reindexed.
@@ -109,8 +110,8 @@ The [update guide](docs/updates.md) covers changed sources, indexing an editor b
 ## Explore results
 
 ```sh
-mise run run -- facets --index yard.lnt scope 'lamp OR box'
-mise run run -- search --index yard.lnt --context 1 --spans 'section:fixed lamp'
+build/lantern facets --index yard.lnt scope 'lamp OR box'
+build/lantern search --index yard.lnt --context 1 'section:fixed lamp'
 ```
 
 Use [facets, context and spans](docs/results.md) to compare file and section counts, include surrounding physical lines and show every visible match. JSON output carries original byte offsets for editor integration.
@@ -118,11 +119,11 @@ Use [facets, context and spans](docs/results.md) to compare file and section cou
 ## Navigate code and release notes
 
 ```sh
-mise run run -- outline src/index.blood
-mise run run -- links src/index.blood 46
-mise run run -- search --explain 'def:tokenize access:public' src/index.blood
-mise run run -- search --json 'ref:tokenize kind:fn' src/segment.blood
-mise run run -- search --index yard.lnt 'version:2.4.0 section:fixed door'
+build/lantern outline lantern/index/index.blood
+build/lantern links lantern/index/index.blood:28
+build/lantern search --explain 'def:split_words access:public' lantern/index/words.blood
+build/lantern search --json 'ref:split_words kind:fn' lantern/index/index.blood
+build/lantern search --index yard.lnt 'version:2.4.0 section:fixed door'
 ```
 
 The [symbol list](docs/structure.md#follow-the-names-on-a-line) shows the definition and reference counts for every name on the signature of `tokenize`. In the offline reader, select a symbol to follow those links. The [source guide](docs/structure.md) covers exact Blood identifiers, enclosing declarations, Markdown titles, fenced examples and nested release sections. These fields work with existing snapshots.
@@ -130,9 +131,9 @@ The [symbol list](docs/structure.md#follow-the-names-on-a-line) shows the defini
 ## Find a phrase
 
 ```sh
-mise run run -- concord 'signal box' examples/platform.txt
-mise run run -- terms 'Signal_box 14'
-mise run run -- stats examples/platform.txt
+build/lantern concord 'signal box' examples/platform.txt
+build/lantern terms 'Signal_box 14'
+build/lantern sources examples/platform.txt
 ```
 
 Both `signal box` and `signal-box` match. The [platform instructions](examples/platform.txt) contain two hits, at 3:32 and 5:10. Output uses one-based line numbers and byte columns. `terms` reports zero-based, half-open byte ranges in the original text.
@@ -143,6 +144,6 @@ Direct search builds the index in memory. Give up to 512 regular files, each at 
 
 ## Verification
 
-Run `mise run test` for the native tests. Run `mise run oracle` with Python 3, SQLite FTS5 and a POSIX terminal to compare matches, scores, byte columns and archive bytes with independent calculations. Optional [browser checks](docs/browser.md#recheck-an-export) use Node.js and Chromium when available.
+Run `mise run test` for the native tests. Run `mise run oracle` with Python 3 to compare 400 random queries with SQLite FTS5 and `mise run page-test` to use exported pages in headless Chromium.
 
 Read the [0.13.0 release notes](docs/releases/v0.13.0.md) or browse [all releases](docs/releases.md).

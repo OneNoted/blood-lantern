@@ -3,12 +3,12 @@
 ## Keep a searchable snapshot
 
 ```sh
-mise run run -- build rail.lnt examples/platform.txt
-mise run run -- verify rail.lnt
-mise run run -- stats --index rail.lnt
-mise run run -- search --index rail.lnt --explain '"signal box" OR lamp'
-mise run run -- count --index rail.lnt 'key NOT brass'
-mise run run -- concord --index rail.lnt 'signal box'
+build/lantern build rail.lnt examples/platform.txt
+build/lantern verify rail.lnt
+build/lantern sources --index rail.lnt
+build/lantern search --index rail.lnt --explain '"signal box" OR lamp'
+build/lantern count --index rail.lnt 'key NOT brass'
+build/lantern concord --index rail.lnt 'signal box'
 ```
 
 `build` creates a new file and refuses to replace an existing path. It reads all its inputs before creating the destination. A failed source read leaves the destination absent. An interruption during initial file creation can leave a partial archive. Use `verify` to check it.
@@ -22,8 +22,8 @@ The maximum archive size is 16 MiB. Source names take 1 through 4096 bytes. Inpu
 ## Reuse a loaded index
 
 ```sh
-mise run run -- session --index rail.lnt
-mise run run -- session --json --limit 3 examples/platform.txt
+build/lantern session --index rail.lnt
+build/lantern session --json --limit 3 examples/platform.txt
 ```
 
 The session reads one [query](search.md) per line. Type `lamp`, then `"signal box" NOT night`. End a text terminal session with `:quit` or end of input. The prompt appears only for text on a terminal. When piping requests, send end of input to finish. Both forms take a snapshot at startup and keep it even if the files move or change.

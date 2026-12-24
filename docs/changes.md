@@ -3,10 +3,12 @@
 ## Build a new collection incrementally
 
 ```sh
-mise run run -- collect before.lnc examples/yard --ext md --pack-files 1
-mise run run -- collect after.lnc examples/yard --reuse before.lnc --dry-run
-mise run run -- collect after.lnc examples/yard --reuse before.lnc
-mise run run -- verify --collection after.lnc
+build/lantern build before.lnc examples/yard --ext md
+cp before.lnc after.lnc
+build/lantern update after.lnc examples/yard --prune --dry-run
+cp before.lnc after.lnc
+build/lantern update after.lnc examples/yard --prune
+build/lantern verify after.lnc
 ```
 
 The first snapshot has the two Markdown files in separate packs. The second uses the current selection and default packing targets. Its report includes `added=1 replaced=0 dropped=0 reused=2 encoded=209`. The new input is the 209-byte Saturday log. The writer can combine the existing segments into one pack even though the previous layout differed.
@@ -20,11 +22,11 @@ The writer checks prior pack framing, path order, segment checksums and source t
 ## Compare source bytes
 
 ```sh
-mise run run -- changes before.lnc after.lnc
-mise run run -- changes before.lnc after.lnc --project logs --json
-mise run run -- scan alternate.lnt examples/yard
-mise run run -- update alternate.lnt --stdin logs/saturday.txt < examples/platform.txt
-mise run run -- changes after.lnc alternate.lnt --json
+build/lantern changes before.lnc after.lnc
+build/lantern changes before.lnc after.lnc --project logs --json
+build/lantern build alternate.lnt examples/yard
+build/lantern update alternate.lnt --stdin logs/saturday.txt < examples/platform.txt
+build/lantern changes after.lnc alternate.lnt --json
 ```
 
 `changes BEFORE AFTER` recognizes either an ordinary index or a collection by its header. The two sides can use different formats, pack sizes and source order. The command reads the snapshots themselves. Stored paths never serve as input file names. Keep the snapshots stable while reading them.
@@ -34,8 +36,8 @@ Labels sort by UTF-8 bytes. The JSON totals are `added`, `removed`, `modified` a
 ## Compare the matching lines
 
 ```sh
-mise run run -- changes before.lnc after.lnc --query 'door OR lamp'
-mise run run -- changes after.lnc alternate.lnt --query 'lamp' --project logs --json
+build/lantern changes before.lnc after.lnc --query 'door OR lamp'
+build/lantern changes after.lnc alternate.lnt --query 'lamp' --project logs --json
 ```
 
 With `--query` the command evaluates the [search expression](search.md) on each side. The same words can enter or leave a result after a heading changes or a line moves outside a physical line filter. Each prefix follows the usual 128-word limit separately on each side and within the project selection, if given.

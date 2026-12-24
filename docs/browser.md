@@ -3,8 +3,8 @@
 ## Make a reader
 
 ```sh
-mise run run -- scan yard.lnt examples/yard
-mise run run -- export yard.lnt yard.html --title 'Bracken Yard' --query 'lamp OR "signal box"'
+build/lantern build yard.lnt examples/yard
+build/lantern export yard.html --index yard.lnt --title 'Bracken Yard' --query 'lamp OR "signal box"'
 ```
 
 Double-click `yard.html` or open it in a current desktop or mobile browser with JavaScript enabled. The page contains the index, complete sources, styles and query engine. Once you have the HTML you can move it to another machine. It works from a local file and needs no server, runtime installation or connection.
@@ -16,8 +16,8 @@ Run the exporter from this repository's root. It reads the local [reader scripts
 ## Open a multi-pack collection
 
 ```sh
-mise run run -- collect archive.lnc examples/yard --pack-files 1
-mise run run -- export --collection archive.lnc library.html --title 'Bracken Yard' --query 'section:fixed'
+build/lantern build archive.lnc examples/yard
+build/lantern export library.html --index archive.lnc --title 'Bracken Yard' --query 'section:fixed'
 ```
 
 Open `library.html`, press `/` and try `lamp OR "signal box"`. Results span the three packs. Change **File** to **Project**, **Folder** or **Version** to group across the collection. For a smaller book, [select specific projects](collections.md#choose-projects) before export. Open the outline to follow a declaration or heading into the appropriate file. All keyboard controls work across pack boundaries.
@@ -39,7 +39,7 @@ Queries use the [same grammar and weights](search.md) as the command line. The e
 ## Filter a large set of groups
 
 ```sh
-mise run run -- export --collection archive.lnc projects.html --group project --query 'lamp OR door'
+build/lantern export projects.html --index archive.lnc --group project --query 'lamp OR door'
 ```
 
 Start the selector on any [facet](results.md) with `--group FIELD`. Both export formats accept `path`, `project`, `dir`, `ext`, `kind`, `scope`, `access` or `version`. The default is `path`. The preset changes how matching lines are grouped. The HTML still contains the whole snapshot.
@@ -49,8 +49,8 @@ For more than 32 groups, a field below the selectors filters names across the fu
 ## Inspect a line or follow a name
 
 ```sh
-mise run run -- build code.lnt src/index.blood src/segment.blood src/clauses.blood
-mise run run -- export code.lnt code.html --title 'Search internals' --query 'def:tokenize'
+build/lantern build code.lnt lantern/index/index.blood lantern/index/words.blood lantern/query/clause.blood
+build/lantern export code.html --index code.lnt --title 'Search internals' --query 'def:split_words'
 ```
 
 Open `code.html`. The selected line defines `tokenize`. The symbol menu shows that name first and the buttons count one definition and two references. Choose **References** to find both calls. Choose **Definitions** on either matching call to return to its declaration. The [symbol rules](structure.md#follow-the-names-on-a-line) are lexical. The buttons count individual sites across the book, while the result list counts matching lines. An unavailable search is disabled.
@@ -87,6 +87,4 @@ In a multi-pack page, each `script.pack` data element holds a separate base64 pa
 
 ## Recheck an export
 
-`mise run oracle` checks exported archive bytes and refuses to overwrite an existing target. With Node.js 18 or later on the path it also compares browser plans, errors, byte spans, metadata and scores to the Blood engine. An optional Chromium test runs under a non-root account in a disposable profile with background networking disabled. It navigates both export formats at desktop and phone widths after deleting their archives and source files. A separate fixture exercises group filtering over 531 projects.
-
-Run `mise run bench-reader` with Node.js to collect and export 2,000 disposable timetables, open the result and check queries spanning 200,000 lines. The task measures export time, reader load and query times and Node's peak process memory. With Chromium installed and a non-root account it also opens the actual page, jumps to the final station and checks the first page of a search that matches every line.
+`mise run page-test` exports two trees, opens the pages in headless Chromium at desktop and phone widths and uses them as a reader would. One of them groups its results into 531 projects.
