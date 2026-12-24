@@ -40,60 +40,56 @@ pub struct StepReport {
 }
 
 pub fn Library.trace(library: Library, found: Findings, path: str, line: u64) -> Trace fails { Error } {
-    let number = library.find_source(path)?
+    let number = library.find_pack(path)?
+    library.with_pack(number) { index => index.trace_line(found, number, index.find_line(path, line)?) }?
+}
+
+priv fn Index.trace_line(index: Index, found: Findings, pack: u64, at: LineAt) -> Trace {
+    let hit = Hit { pack, row: 0, words: 0, score: 0, best: Span { start: 0, end: 0 }, proofs: Span { start: 0, end: 0 } }
     let trace = Trace {
         status: .Unindexed, total: found.hits.len(), lines: found.corpus.lines, words: found.corpus.words, plan: found.query.plan(),
-        source: LineReport.empty(), marks: [], clauses: [], steps: [],
+        source: index.report_line(index.line_at(at), found, hit), marks: [], clauses: [], steps: [],
     }
-    library.with_pack(number) { index => index.trace_line(mut trace, found, number, index.find_line(path, line)?) }?
+    let .Indexed(row) = at else { return trace }
+    trace.status = .Excluded
+    if found.hits.find({ hit => hit.pack == pack && hit.row == row }) is .Some(matched) {
+        trace.status = .Matched
+        trace.source = index.report_line(index.lines[row], found, matched)
+        trace.marks = index.marks(found, matched)
+        hit = matched
+    }
+    index.add_decisions(mut trace, found, row, found.proofs_of(hit))
     trace
-}
-
-priv fn Index.trace_line(index: Index, mut trace: Trace, found: Findings, pack: u64, at: LineAt) {
-    match at {
-        .Wordless(line) => { trace.source = index.report_line(line, found.query, Hit.nowhere(), []) },
-        .Indexed(row) => {
-            let hit = found.hits.find { hit => hit.pack == pack && hit.row == row }
-            trace.status = if hit is .Some(_) { .Matched } else { .Excluded }
-            let shown = hit ?? Hit { pack, row, ..Hit.nowhere() }
-            trace.source = index.report_hit(found, shown)
-            trace.marks = index.marks(found.query, row, found.proofs_of(shown))
-            index.add_decisions(mut trace, found, row, found.proofs_of(shown))
-        },
-    }
-}
-
-priv fn Hit.nowhere() -> Hit { Hit { pack: 0, row: 0, score: 0, best: Span { start: 0, end: 0 }, proofs: Span { start: 0, end: 0 } } }
-
-priv fn LineReport.empty() -> LineReport {
-    LineReport {
-        path: "", line: 0, score: 0, start: 0, end: 0, origin: 0, bytes: 0, words: 0, offset: 0, snippet: "", spans: [], fenced: false,
-        scope: .None, proof: [], before: [], after: [],
-    }
 }
 
 priv fn Index.add_decisions(index: Index, mut trace: Trace, found: Findings, row: u64, proofs: [Proof]) {
     let matches = index.match_query(found.query)
     for i in 0..found.query.clauses.len() {
         let PlacedClause { clause, at } = found.query.clauses[i].clone()
-        let points: u64 = 0
-        for proof in proofs { if proof.clause == i { points = proof.points } }
-        let hits = matches.hits_on(i, row)
-        let scores = clause.scores()
-        trace.clauses.push(Fact {
-            name: clause.show(), at: at + 1, present: if scores { hits is .Some(_) } else { index.filter_rows(clause).get(row) }, points,
-            count: if scores { .Some(if hits is .Some(hits) { hits.count } else { 0 }) } else { .None },
-            lines: if scores { .Some(found.corpus.lines_with[i]) } else { .None },
-            first: if hits is .Some(hits) { .Some(hits.first) } else { .None },
-        })
+        let fact = Fact { name: clause.show(), at: at + 1, present: false, points: 0, count: .None, lines: .None, first: .None }
+        for proof in proofs { if proof.clause == i { fact.points = proof.points } }
+        if clause.scores() {
+            fact.count = .Some(0)
+            fact.lines = .Some(found.corpus.lines_with[i])
+        }
+        if matches.hits_on(i, row) is .Some(hits) {
+            fact.count = .Some(hits.count)
+            fact.first = .Some(hits.first)
+        }
+        trace.clauses.push(fact)
     }
     for i in 0..found.query.steps.len() {
-        let (text, clause): (str, Option<u64>) = match found.query.steps[i] {
-            .Leaf(clause) => (trace.clauses[clause].name.clone(), .Some(clause)),
-            .Not(step) => ("NOT #$step", .None),
-            .And { left, right } => ("#$left AND #$right", .None),
-            .Or { left, right } => ("#$left OR #$right", .None),
+        let value = matches.accepted[i].get(row)
+        let step = StepReport { text: "", clause: .None, value }
+        match found.query.steps[i] {
+            .Leaf(clause) => {
+                trace.clauses[clause].present = value
+                step = StepReport { text: trace.clauses[clause].name.clone(), clause: .Some(clause), value }
+            },
+            .Not(inner) => { step.text = "NOT #$inner" },
+            .And { left, right } => { step.text = "#$left AND #$right" },
+            .Or { left, right } => { step.text = "#$left OR #$right" },
         }
-        trace.steps.push(StepReport { text, clause, value: matches.accepted[i].get(row) })
+        trace.steps.push(step)
     }
 }

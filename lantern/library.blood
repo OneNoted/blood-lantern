@@ -61,7 +61,7 @@ pub fn Library.totals(library: Library) -> Totals {
 }
 
 @derive(std.Json)
-pub struct SourceReport { pub path: str, pub bytes: u64, pub rows: u64, pub lines: u64, pub words: u64 }
+pub struct SourceReport { pub path: str, pub lines: u64, pub words: u64, pub bytes: u64 }
 
 pub fn Library.sources(library: Library) -> Vec<SourceReport> fails { Error } {
     let reports: Vec<SourceReport> = []
@@ -72,17 +72,14 @@ pub fn Library.sources(library: Library) -> Vec<SourceReport> fails { Error } {
 priv fn Index.list_sources(index: Index, mut reports: Vec<SourceReport>) {
     let first = reports.len()
     for source in index.sources {
-        reports.push(SourceReport { path: source.path.clone(), bytes: source.text.len(), rows: source.text.lines_views().len(), lines: 0, words: 0 })
+        reports.push(SourceReport { path: source.path.clone(), lines: source.text.lines_views().len(), words: 0, bytes: source.text.len() })
     }
-    for line in index.lines {
-        reports[first + line.file].lines += 1
-        reports[first + line.file].words += line.words
-    }
+    for line in index.lines { reports[first + line.file].words += line.words }
 }
 
 pub fn Library.text_rows(library: Library, path: str, from: u64, count: u64) -> Vec<TextRow> fails { Error } {
     let rows: Vec<TextRow> = []
-    let number = library.find_source(path)?
+    let number = library.find_pack(path)?
     library.with_pack(number) { index => index.read_rows(path, from, count, mut rows) }?
     rows
 }
@@ -96,7 +93,7 @@ priv fn Index.read_rows(index: Index, path: str, from: u64, count: u64, mut rows
     }
 }
 
-pub fn Library.find_source(library: Library, path: str) -> u64 fails { Error } {
+pub fn Library.find_pack(library: Library, path: str) -> u64 fails { Error } {
     for number in 0..library.len() {
         let file = library.with_pack(number) { index => index.find_source(path) }?
         if file is .Some(_) { return number }

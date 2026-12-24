@@ -13,21 +13,40 @@ priv fn Paint.mark(paint: Paint, text: str) -> str { if paint is .Colour { "\x1b
 
 fn printable(text: str) -> str {
     let out = ""
-    for char in text.chars() { if char < 32 || char >= 127 && char < 160 { out.push(" ") } else { out.push_scalar(char) } }
+    for char in text.chars() { if is_control(char) { out.push(" ") } else { out.push_scalar(char) } }
     out
 }
 
-fn print_results(results: lantern.Results, explain: bool, paint: Paint) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let out = if explain { "${results.words} words on ${results.lines} lines, searched for ${printable(results.plan)}\n" } else { "" }
-    for hit in results.hits {
-        out.push("${paint.place("${printable(hit.path)}:${hit.line}:${hit.start + 1}")}  ${hit.score}")
-        out.push(if hit.before.is_empty() && hit.after.is_empty() { "  ${show_line(hit, paint)}\n" } else { "\n${show_context(hit, paint)}" })
-        if explain { out.push(show_proof(hit)) }
-    }
-    std.sys.Stdio.write_out(out)?
+fn is_plain_text(text: str) -> bool {
+    for char in text.chars() { if is_control(char) && char != '\n' && char != '\r' && char != '\t' { return false } }
+    true
+}
+
+priv fn is_control(char: u32) -> bool { char < 32 || char >= 127 && char < 160 }
+
+fn print(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(text)? }
+
+trait Readable { fn show(report: Self, paint: Paint) -> str; }
+
+fn print_report<T: std.Json + Readable>(report: T, json: bool) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    print(if json { "${std.json.encode(report)}\n" } else { report.show(paint_for_output()) })?
+}
+
+fn print_results(results: lantern.Results, listing: Listing, explain: bool) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    if listing.json { return print("${std.json.encode(results)}\n")? }
+    let paint = paint_for_output()
+    if explain { print("${results.words} words on ${results.lines} lines, searched for ${printable(results.plan)}\n")? }
+    for hit in results.hits { print(show_hit(hit, explain, paint))? }
     let shown = results.skipped + results.hits.len()
     if results.total == 0 { std.sys.Stdio.eprintln("no line matches") }
     if shown < results.total { std.sys.Stdio.eprintln("${results.hits.len()} of ${results.total} matching lines, --skip $shown shows more") }
+}
+
+priv fn show_hit(hit: lantern.LineReport, explain: bool, paint: Paint) -> str {
+    let out = "${paint.place("${printable(hit.path)}:${hit.line}:${hit.start + 1}")}  ${hit.score}"
+    out.push(if hit.before.is_empty() && hit.after.is_empty() { "  ${show_line(hit, paint)}\n" } else { "\n${show_context(hit, paint)}" })
+    if explain { out.push(show_proof(hit)) }
+    out
 }
 
 priv fn show_line(hit: lantern.LineReport, paint: Paint) -> str {
@@ -69,62 +88,74 @@ priv fn show_scope(scope: lantern.ScopeReport) -> str {
     "${if scope.public ?? false { "pub " } else { "" }}${scope.kind} ${printable(scope.qualified)}"
 }
 
-fn show_trace(trace: lantern.Trace, paint: Paint) -> str {
-    let source = trace.source
-    let out = "${paint.place("${printable(source.path)}:${source.line}")}  ${trace.status.name()}, score ${source.score}\n  ${show_line(source, paint)}\n"
-    if trace.status is .Unindexed { out.push("  this line has no words\n") }
-    for i in 0..trace.steps.len() {
-        let step = trace.steps[i]
-        out.push("  #$i  ${if step.value { "yes" } else { "no " }}  ${printable(step.text)}")
-        if step.clause is .Some(clause) && trace.clauses[clause].count is .Some(count) {
-            let fact = trace.clauses[clause]
-            out.push("  $count here, on ${count_of(fact.lines ?? 0, "line")}, +${fact.points}")
+impl Readable for lantern.Trace {
+    fn show(trace: Self, paint: Paint) -> str {
+        let source = trace.source
+        let out = "${paint.place("${printable(source.path)}:${source.line}")}  ${trace.status.name()}, score ${source.score}\n  ${show_line(source, paint)}\n"
+        if trace.status is .Unindexed { out.push("  this line has no words\n") }
+        for i in 0..trace.steps.len() {
+            let step = trace.steps[i]
+            out.push("  #$i  ${if step.value { "yes" } else { "no " }}  ${printable(step.text)}")
+            if step.clause is .Some(clause) && trace.clauses[clause].count is .Some(count) {
+                let fact = trace.clauses[clause]
+                out.push("  $count here, on ${count_of(fact.lines ?? 0, "line")}, +${fact.points}")
+            }
+            out.push("\n")
         }
-        out.push("\n")
+        out
     }
-    out
 }
 
-fn show_facets(facets: lantern.Facets) -> str {
-    let rows: Vec<Vec<str>> = [[facets.field.name(), "lines", "files", "first"]]
-    for group in facets.groups { rows.push([printable(group.value), "${group.lines}", "${group.files}", printable("${group.path}:${group.line}")]) }
-    let out = show_table(rows)
-    if facets.distinct > facets.groups.len() { out.push("and ${facets.distinct - facets.groups.len()} more\n") }
-    if facets.missing > 0 { out.push("${count_of(facets.missing, "line")} without ${facets.field.name()}\n") }
-    out
-}
-
-fn show_concordance(uses: lantern.Concordance, paint: Paint) -> str {
-    let out = ""
-    for here in uses.uses {
-        let text = here.text
-        out.push("${paint.place("${printable(here.path)}:${here.line}:${here.start + 1}")}  ${printable(text[..here.start])}")
-        out.push("${paint.mark(printable(text[here.start..here.end]))}${printable(text[here.end..])}\n")
+impl Readable for lantern.Facets {
+    fn show(facets: Self, _paint: Paint) -> str {
+        let rows: Vec<Vec<str>> = [[facets.field.name(), "lines", "files", "first"]]
+        for group in facets.groups { rows.push([printable(group.value), "${group.lines}", "${group.files}", printable("${group.path}:${group.line}")]) }
+        let out = show_table(rows)
+        if facets.distinct > facets.groups.len() { out.push("and ${facets.distinct - facets.groups.len()} more\n") }
+        if facets.missing > 0 { out.push("${count_of(facets.missing, "line")} without ${facets.field.name()}\n") }
+        out
     }
-    if uses.uses.len() < uses.total { out.push("${uses.uses.len()} of ${uses.total} uses\n") }
-    out
 }
 
-fn show_suggestions(words: lantern.Suggestions) -> str {
-    let rows: Vec<Vec<str>> = [["word", "lines", "uses"]]
-    for item in words.words { rows.push([printable(item.word), "${item.lines}", "${item.uses}"]) }
-    let out = show_table(rows)
-    if words.total > words.words.len() { out.push("and ${words.total - words.words.len()} more\n") }
-    out
+impl Readable for lantern.Concordance {
+    fn show(uses: Self, paint: Paint) -> str {
+        let out = ""
+        for here in uses.uses {
+            let text = here.text
+            out.push("${paint.place("${printable(here.path)}:${here.line}:${here.start + 1}")}  ${printable(text[..here.start])}")
+            out.push("${paint.mark(printable(text[here.start..here.end]))}${printable(text[here.end..])}\n")
+        }
+        if uses.uses.len() < uses.total { out.push("${uses.uses.len()} of ${uses.total} uses\n") }
+        out
+    }
 }
 
-fn show_outline(entries: [lantern.OutlineEntry]) -> str {
-    let out = ""
-    for entry in entries { out.push("${printable(entry.path)}:${entry.scope.from}-${entry.scope.to}  ${show_scope(entry.scope)}\n") }
-    out
+impl Readable for lantern.Suggestions {
+    fn show(words: Self, _paint: Paint) -> str {
+        let rows: Vec<Vec<str>> = [["word", "lines", "uses"]]
+        for item in words.words { rows.push([printable(item.word), "${item.lines}", "${item.uses}"]) }
+        let out = show_table(rows)
+        if words.total > words.words.len() { out.push("and ${words.total - words.words.len()} more\n") }
+        out
+    }
 }
 
-fn show_links(links: lantern.Links) -> str {
-    let rows: Vec<Vec<str>> = [["name", "column", "defined", "used"]]
-    for link in links.names { rows.push([printable(link.name), "${link.start + 1}", show_sites(link.definitions), show_sites(link.references)]) }
-    let out = show_table(rows)
-    if links.distinct > links.names.len() { out.push("and ${links.distinct - links.names.len()} more\n") }
-    out
+impl Readable for Vec<lantern.OutlineEntry> {
+    fn show(entries: Self, _paint: Paint) -> str {
+        let out = ""
+        for entry in entries { out.push("${printable(entry.path)}:${entry.scope.from}-${entry.scope.to}  ${show_scope(entry.scope)}\n") }
+        out
+    }
+}
+
+impl Readable for lantern.Links {
+    fn show(links: Self, _paint: Paint) -> str {
+        let rows: Vec<Vec<str>> = [["name", "column", "defined", "used"]]
+        for link in links.names { rows.push([printable(link.name), "${link.start + 1}", show_sites(link.definitions), show_sites(link.references)]) }
+        let out = show_table(rows)
+        if links.distinct > links.names.len() { out.push("and ${links.distinct - links.names.len()} more\n") }
+        out
+    }
 }
 
 priv fn show_sites(sites: lantern.Sites) -> str {
@@ -132,38 +163,43 @@ priv fn show_sites(sites: lantern.Sites) -> str {
     "${sites.count} from ${printable(first.path)}:${first.line}:${first.start + 1}"
 }
 
-fn show_sources(sources: [lantern.SourceReport]) -> str {
-    let rows: Vec<Vec<str>> = [["path", "bytes", "lines", "words"]]
-    for source in sources { rows.push([printable(source.path), "${source.bytes}", "${source.lines}", "${source.words}"]) }
-    show_table(rows)
-}
-
-fn show_file_changes(changes: lantern.FileChanges) -> str {
-    let out = ""
-    for change in changes.changes {
-        out.push("${change.kind.name()}  ${printable(change.path)}")
-        if change.first is .Some(at) { out.push(":${at.line}:${at.column}") }
-        out.push("\n")
+impl Readable for Vec<lantern.SourceReport> {
+    fn show(sources: Self, _paint: Paint) -> str {
+        let rows: Vec<Vec<str>> = [["path", "lines", "words", "bytes"]]
+        for source in sources { rows.push([printable(source.path), "${source.lines}", "${source.words}", "${source.bytes}"]) }
+        show_table(rows)
     }
-    let totals = [changes.added, changes.removed, changes.modified, changes.unchanged]
-    out.push("${totals[0]} added, ${totals[1]} removed, ${totals[2]} modified, ${totals[3]} unchanged\n")
-    out
 }
 
-fn show_line_changes(changes: lantern.LineChanges, paint: Paint) -> str {
-    let out = ""
-    for change in changes.changes {
-        let source = change.source
-        let sign = if change.kind is .Added { "+" } else { "-" }
-        out.push("$sign ${paint.place("${printable(source.path)}:${source.line}:${source.start + 1}")}  ${show_line(source, paint)}\n")
+impl Readable for lantern.FileChanges {
+    fn show(changes: Self, _paint: Paint) -> str {
+        let out = ""
+        for change in changes.changes {
+            out.push("${change.kind.name()}  ${printable(change.path)}")
+            if change.first is .Some(at) { out.push(":${at.line}:${at.column}") }
+            out.push("\n")
+        }
+        let totals = [changes.added, changes.removed, changes.modified, changes.unchanged]
+        out.push("${totals[0]} added, ${totals[1]} removed, ${totals[2]} modified, ${totals[3]} unchanged\n")
+        out
     }
-    out.push("${changes.added} added, ${changes.removed} removed, ${changes.retained} kept, ${changes.moved} of them on another line\n")
-    out
 }
 
-fn show_refresh(next: lantern.Refresh, dry_run: bool) -> str {
-    let changes = "${next.added} added, ${next.replaced} replaced, ${next.dropped} dropped, ${next.reused} kept"
-    if dry_run { "would change: $changes" } else { changes }
+impl Readable for lantern.LineChanges {
+    fn show(changes: Self, paint: Paint) -> str {
+        let out = ""
+        for change in changes.changes {
+            let source = change.source
+            let sign = if change.kind is .Added { "+" } else { "-" }
+            out.push("$sign ${paint.place("${printable(source.path)}:${source.line}:${source.start + 1}")}  ${show_line(source, paint)}\n")
+        }
+        out.push("${changes.added} added, ${changes.removed} removed, ${changes.retained} kept, ${changes.moved} of them on another line\n")
+        out
+    }
+}
+
+fn show_refresh(next: lantern.Refresh) -> str {
+    "${next.added} added, ${next.replaced} replaced, ${next.dropped} dropped, ${next.reused} kept"
 }
 
 fn show_totals(totals: lantern.Totals) -> str {

@@ -3,6 +3,12 @@ namespace lantern
 @derive(std.Json)
 pub struct Source { pub path: str, pub text: str }
 
+pub fn Source.from_bytes(path: str, move bytes: Vec<u8>) -> Source fails { Error } {
+    if bytes.len() > FILE_BYTES { fail .Source { path: path.clone(), reason: "it is larger than $FILE_BYTES bytes" } }
+    if bytes.contains(0) { fail .NotText(path.clone()) }
+    Source { path: path.clone(), text: bytes.into_str() ?? fail .NotText(path.clone()) }
+}
+
 @derive(Copy)
 pub struct Line {
     pub file: u64
@@ -74,6 +80,13 @@ pub fn Index.find_line(index: Index, path: str, number: u64) -> LineAt fails { E
         }
     }
     fail .NoLine { path: path.clone(), line: number }
+}
+
+fn Index.line_at(index: Index, at: LineAt) -> Line {
+    match at {
+        .Indexed(row) => index.lines[row],
+        .Wordless(line) => line,
+    }
 }
 
 @derive(Copy)

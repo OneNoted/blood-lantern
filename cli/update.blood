@@ -1,32 +1,18 @@
 namespace lantern.cli
 
-struct Edits { paths: Vec<str>, drop: Vec<str>, stdin: Option<str>, prune: bool, selection: Selection }
-
-fn update(path: str, edits: Edits, dry_run: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
-    let incoming = edits.sources()?
+fn update(path: str, move edits: lantern.Edits, dry_run: bool) -> lantern.Refresh
+    needs { std.sys.Fs } fails { Fault, lantern.Error, std.sys.IoError } {
     let target = std.sys.Fs.resolve(path)?
     let file = std.sys.Fs.open(target, .Read)?
     defer std.sys.Fs.close_quiet(move file)
     std.sys.Fs.lock(file, .ExclusiveNonBlocking) catch { _ => fail .Busy(path.clone()) }
     let stat = std.sys.Fs.stat_fd(file)?
     if std.sys.Fs.stat(target)?.file_id() != stat.file_id() { fail .Replaced(path.clone()) }
-    let old = read_file(target, lantern.SNAPSHOT_BYTES + 1)?
-    let refreshed = lantern.refresh(lantern.Snapshot.open(old.clone())?.entries()?, incoming, edits.drop, edits.prune)?
-    let bytes = lantern.Snapshot.encode(refreshed.entries, lantern.PACK_TARGET)?
+    let old = read_file(target, lantern.SNAPSHOT_BYTES)?
+    let next = lantern.refresh(lantern.Snapshot.open(old.clone())?.entries()?, edits)?
+    let bytes = lantern.Snapshot.encode(next.entries, lantern.PACK_TARGET)?
     if !dry_run && bytes != old { replace(target, bytes, stat.mode.to_u32() & 0o777)? }
-    std.sys.Stdio.write_out("${show_refresh(refreshed, dry_run)}\n")?
-    0
-}
-
-priv fn Edits.sources(edits: Edits) -> Vec<lantern.Source> needs { std.sys.Fs, std.sys.Stdio } fails { Fault, std.sys.IoError } {
-    let sources = if edits.paths.is_empty() { [] } else { read_paths(edits.paths, .FromFolder)? }
-    sources.retain { source => edits.selection.takes(source.path) }
-    if edits.stdin is .Some(path) {
-        let bytes = std.bytes.Bytes.new()
-        while bytes.len() <= lantern.FILE_BYTES && std.sys.Stdio.read_in(mut bytes)? > 0 {}
-        sources.push(lantern.Source { path: path.clone(), text: bytes.into_str() ?? fail .NotText("standard input") })
-    }
-    sources
+    next
 }
 
 priv fn replace(path: str, bytes: [u8], mode: u32) needs { std.sys.Fs } fails { std.sys.IoError } {

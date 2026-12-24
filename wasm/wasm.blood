@@ -20,13 +20,10 @@ pub enum Order { Score, Location }
 @derive(std.Json)
 pub struct Overview {
     pub totals: lantern.Totals
-    pub files: Vec<File>
+    pub files: Vec<lantern.SourceReport>
     pub outline: Vec<lantern.OutlineEntry>
     pub samples: Vec<str>
 }
-
-@derive(std.Json)
-pub struct File { pub path: str, pub lines: u64, pub words: u64, pub bytes: u64 }
 
 @derive(std.Json)
 pub struct Found { pub total: u64, pub plan: str }
@@ -90,9 +87,8 @@ priv fn Session.findings(session: Session) -> view lantern.Findings fails { lant
 }
 
 priv fn Session.overview(session: Session) -> Overview fails { lantern.Error } {
-    let files = [File { path: source.path.clone(), lines: source.rows, words: source.words, bytes: source.bytes } for source in session.library.sources()?]
     let outline = session.library.outline()?
-    Overview { totals: session.library.totals(), files, samples: session.samples(outline)?, outline }
+    Overview { totals: session.library.totals(), files: session.library.sources()?, samples: session.samples(outline)?, outline }
 }
 
 priv fn Session.samples(session: Session, outline: [lantern.OutlineEntry]) -> Vec<str> fails { lantern.Error } {

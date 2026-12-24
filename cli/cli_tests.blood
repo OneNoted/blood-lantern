@@ -64,7 +64,7 @@ test "folders are read whole, and what is no text stays out" {
         assert listed.out == "4\n" && listed.err == "lantern: left out yard/wide.js: line 1 is longer than 65535 bytes\n"
         assert lantern(["search", "ext:txt lamp", "yard/logs", "yard/src"])?.out.starts_with("yard/logs/monday.txt:1:5")
         assert lantern(["count", "lamp", "yard/missing"])?.err == "lantern: yard/missing: No such file or directory\n"
-        assert lantern(["count", "lamp", "yard/photo.png"])?.err.contains("it contains a NUL byte")
+        assert lantern(["count", "lamp", "yard/photo.png"])?.err.contains("yard/photo.png is not UTF-8 text")
         assert lantern(["count", "lamp", "yard/src", "yard/src/main.blood"])?.err.contains("yard/src/main.blood is there twice")
     }
 }
@@ -81,7 +81,7 @@ test "a snapshot answers without its files" {
         assert lantern(["verify", "yard.lnt"])?.out.starts_with("yard.lnt is sound: 3 files")
         assert lantern(["build", "yard.lnt", "."])?.err == "lantern: yard.lnt already exists\n"
         assert lantern(["build", "notes.lnt", "-i", "yard.lnt", "--ext", "md,txt", "--project", "logs"])?.code == 0
-        assert lantern(["sources", "-i", "notes.lnt"])?.out == "path             bytes  lines  words\nlogs/monday.txt  38     2      7\n"
+        assert lantern(["sources", "-i", "notes.lnt"])?.out == "path             lines  words  bytes\nlogs/monday.txt  2      7      38\n"
         assert lantern(["search", "lamp", "yard", "-i", "yard.lnt"])?.code == 2
         write("yard.lnt", "no snapshot")?
         assert lantern(["stats"])?.code == 2 && lantern(["verify", "yard.lnt"])?.err.contains("not a Lantern snapshot")

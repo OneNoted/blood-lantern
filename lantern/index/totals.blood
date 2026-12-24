@@ -27,7 +27,7 @@ pub fn Totals.check(t: Totals, holder: str, limit: Totals) fails { Error } {
 pub fn measure_source(path: str, text: str) -> Totals fails { Error } {
     if path.is_empty() || path.len() > PATH_BYTES || path.contains("\0") { fail .Source { path: path.clone(), reason: "this name cannot be stored" } }
     if text.len() > FILE_BYTES { fail .Source { path: path.clone(), reason: "it is larger than $FILE_BYTES bytes" } }
-    if text.contains("\0") { fail .Source { path: path.clone(), reason: "it is not text, it contains a NUL byte" } }
+    if text.contains("\0") { fail .NotText(path.clone()) }
     let totals = Totals { files: 1, bytes: text.len(), lines: 0, words: 0 }
     let cursor = TextCursor {}
     while next_line(text, mut cursor) is .Some(line) {

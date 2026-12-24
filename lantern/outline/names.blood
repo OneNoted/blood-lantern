@@ -39,7 +39,7 @@ pub struct Site { pub path: str, pub line: u64, pub start: u64, pub end: u64 }
 pub const MAX_NAMES: u64 = 100
 
 pub fn Library.links(library: Library, path: str, line: u64) -> Links fails { Error } {
-    let own = library.find_source(path)?
+    let own = library.find_pack(path)?
     let links = library.with_pack(own) { index =>
         match index.find_line(path, line)? {
             .Indexed(row) => index.names_on(row),

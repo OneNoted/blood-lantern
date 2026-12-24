@@ -47,26 +47,23 @@ pub fn compare_files(before: Snapshot, after: Snapshot, project: Option<str>, li
 }
 
 priv fn pair_entries(before: Snapshot, after: Snapshot, project: Option<str>) -> Vec<Pair> fails { Error } {
+    let pairs: Map<str, Pair> = Map.new()
     let old = before.entries()?
     let new = after.entries()?
-    let pairs: Vec<Pair> = []
-    let (i, j): (u64, u64) = (0, 0)
-    while i < old.len() || j < new.len() {
-        let order = if i == old.len() { Ordering.Greater } else if j == new.len() { Ordering.Less } else { old[i].source.path.cmp(new[j].source.path) }
-        let path = if order is .Greater { new[j].source.path.clone() } else { old[i].source.path.clone() }
-        let pair = Pair { path, before: .None, after: .None }
-        if !(order is .Greater) {
-            pair.before = .Some(old[i].clone())
-            i += 1
-        }
-        if !(order is .Less) {
-            pair.after = .Some(new[j].clone())
-            j += 1
-        }
-        if project is .Some(name) && project_of(pair.path) != name { continue }
-        pairs.push(pair)
+    for entry in move old {
+        let path = entry.source.path.clone()
+        pairs.insert(path.clone(), Pair { path, before: .Some(entry), after: .None })
     }
-    pairs
+    for entry in move new {
+        let path = entry.source.path.clone()
+        let pair = pairs.take_or(path, Pair { path: path.clone(), before: .None, after: .None })
+        pair.after = .Some(entry)
+        pairs.insert(path, pair)
+    }
+    if project is .Some(name) { pairs.retain { path, _ => project_of(path) == name } }
+    let sorted = [pair.clone() for pair in pairs.values_view()]
+    sorted.sort_by { a, b => a.path.cmp(b.path) }
+    sorted
 }
 
 priv fn Pair.change(pair: Pair) -> Change {

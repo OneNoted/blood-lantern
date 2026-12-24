@@ -167,6 +167,7 @@ enum Command {
         @cli.Command(positional: true, value_name: "PAGE", help: "HTML file to create")
         output: str
         input: Input
+        selection: Selection
         @cli.Command(default: "Lantern", help: "Title of the page")
         title: str
         @cli.Command(short: "q", help: "Query to begin with")
@@ -209,11 +210,10 @@ priv fn read_place(text: str) -> Option<Place> {
 priv fn is_number(text: str) -> bool { !text.is_empty() && text.skip_bytes(0, { byte => std.text.is_ascii_digit(byte) }) == text.len() }
 
 enum Fault {
-    Usage(str)
     Exists(str)
     Busy(str)
     Replaced(str)
-    NotText(str)
+    Unprintable(str)
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { run(std.os.args()) }
@@ -224,11 +224,10 @@ fn run(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         std.sys.IoError { kind: .BrokenPipe, .. } => 0,
         std.sys.IoError { kind, path } => complain(if path.is_empty() { kind.message() } else { "$path: ${kind.message()}" }),
         BadQuery { message } => complain(message),
-        Fault.Usage(text) => complain(text),
         Fault.Exists(path) => complain("$path already exists"),
         Fault.Busy(path) => complain("another program is changing $path, try again"),
         Fault.Replaced(path) => complain("$path was replaced while it was read, try again"),
-        Fault.NotText(path) => complain("$path is not UTF-8 text"),
+        Fault.Unprintable(path) => complain("$path contains control characters, send the output to a file"),
         error => complain(error.message()),
     }
 }

@@ -27,7 +27,7 @@ test "a final line needs no line end, also after thousands of blank ones" {
 test "a source that cannot be indexed leaves the index as it was" {
     let index = index_of([("a", "prior rows")])?
     let refusals: Vec<(str, str, str)> = [
-        ("bad", "good\nab\0c", "NUL"), ("bad", "one\ntwo\n${"ab".repeat(32_768)}", "line 3 is longer"), ("a", "after", "twice"),
+        ("bad", "good\nab\0c", "not UTF-8 text"), ("bad", "one\ntwo\n${"ab".repeat(32_768)}", "line 3 is longer"), ("a", "after", "twice"),
         ("", "text", "cannot be stored"), ("big", "x\n".repeat(65_537), "more than 65536 lines"),
     ]
     for (path, text, reason) in refusals {

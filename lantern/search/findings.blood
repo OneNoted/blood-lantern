@@ -8,7 +8,7 @@ pub struct Findings {
 }
 
 @derive(Copy)
-pub struct Hit { pub pack: u64, pub row: u64, pub score: u64, pub best: Span, priv proofs: Span }
+pub struct Hit { pub pack: u64, pub row: u64, pub words: u64, pub score: u64, pub best: Span, priv proofs: Span }
 
 @derive(Copy)
 pub struct Proof { pub clause: u64, pub count: u64, pub first: Span, pub points: u64 }
@@ -34,20 +34,18 @@ priv fn Findings.survey(mut found: Findings, pack: u64, index: Index) {
             let line = matches.hits[clause][next[clause]]
             found.proofs.push(Proof { clause, count: line.count, first: line.first, points: 0 })
         }
-        let words = Span { start: 0, end: index.lines[row].words }
-        found.hits.push(Hit { pack, row, score: 0, best: words, proofs: Span { start, end: found.proofs.len() } })
+        let proofs = Span { start, end: found.proofs.len() }
+        found.hits.push(Hit { pack, row, words: index.lines[row].words, score: 0, best: Span { start: 0, end: 0 }, proofs })
     }
 }
 
 priv fn Findings.rank(mut found: Findings) {
     let weights = found.corpus.weights(found.query)
     for hit in mut found.hits {
-        let length = hit.best.end
-        hit.best = Span { start: 0, end: 0 }
         let most: u64 = 0
         for i in hit.proofs.start..hit.proofs.end {
             let proof = found.proofs[i]
-            let points = weights[proof.clause].points(found.corpus, proof.count, length)
+            let points = weights[proof.clause].points(found.corpus, proof.count, hit.words)
             found.proofs[i].points = points
             hit.score += points
             if points > most || points == most && proof.first.start < hit.best.start { hit.best = proof.first }

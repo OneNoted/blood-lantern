@@ -8,7 +8,10 @@ pub struct Refresh {
     pub reused: u64
 }
 
-pub fn refresh(move old: Vec<Entry>, move incoming: Vec<Source>, drop: [str], prune: bool) -> Refresh fails { Error } {
+pub struct Edits { pub incoming: Vec<Source>, pub drop: Vec<str>, pub prune: bool }
+
+pub fn refresh(move old: Vec<Entry>, move edits: Edits) -> Refresh fails { Error } {
+    let Edits { incoming, drop, prune } = move edits
     let sources: Map<str, Source> = Map.new()
     for source in move incoming {
         if sources.contains(source.path) || drop.any({ path => path == source.path }) { fail .Repeated(source.path) }

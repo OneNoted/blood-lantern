@@ -85,7 +85,7 @@ priv fn Library.describe(library: Library, found: Findings, hits: [Hit], context
         library.with_pack(number) { index =>
             for i in 0..hits.len() {
                 if hits[i].pack != number { continue }
-                let report = index.report_hit(found, hits[i])
+                let report = index.report_line(index.lines[hits[i].row], found, hits[i])
                 if context > 0 { index.add_context(mut report, context) }
                 reports[i] = .Some(report)
             }
@@ -96,11 +96,17 @@ priv fn Library.describe(library: Library, found: Findings, hits: [Hit], context
     ordered
 }
 
-fn Index.report_hit(index: Index, found: Findings, hit: Hit) -> LineReport {
+fn Index.report_line(index: Index, line: Line, found: Findings, hit: Hit) -> LineReport {
+    let text = index.text(line)
+    let shown = excerpt(text, hit.best)
     let weights = found.corpus.weights(found.query)
-    let report = index.report_line(index.lines[hit.row], found.query, hit, found.proofs_of(hit))
-    report.proof = [ProofReport.new(proof, found, weights[proof.clause]) for proof in found.proofs_of(hit)]
-    report
+    LineReport {
+        path: index.path(line).to_owned(), line: line.number, score: hit.score, start: hit.best.start, end: hit.best.end,
+        origin: line.origin, bytes: line.size, words: line.words, offset: shown.start, snippet: text[shown.start..shown.end].clone(),
+        spans: clip(index.marks(found, hit), shown), fenced: line.fenced,
+        scope: if index.scope_of(line) is .Some(scope) { .Some(scope.report()) } else { .None },
+        proof: [ProofReport.new(proof, found, weights[proof.clause]) for proof in found.proofs_of(hit)], before: [], after: [],
+    }
 }
 
 priv fn ProofReport.new(proof: Proof, found: Findings, weight: Weight) -> ProofReport {
@@ -110,22 +116,10 @@ priv fn ProofReport.new(proof: Proof, found: Findings, weight: Weight) -> ProofR
     }
 }
 
-fn Index.report_line(index: Index, line: Line, query: Query, hit: Hit, proofs: [Proof]) -> LineReport {
-    let text = index.text(line)
-    let shown = excerpt(text, hit.best)
-    LineReport {
-        path: index.path(line).to_owned(), line: line.number, score: hit.score, start: hit.best.start, end: hit.best.end,
-        origin: line.origin, bytes: line.size, words: line.words, offset: shown.start, snippet: text[shown.start..shown.end].clone(),
-        spans: clip(index.marks(query, hit.row, proofs), shown), fenced: line.fenced,
-        scope: if index.scope_of(line) is .Some(scope) { .Some(scope.report()) } else { .None },
-        proof: [], before: [], after: [],
-    }
-}
-
-pub fn Index.marks(index: Index, query: Query, row: u64, proofs: [Proof]) -> Vec<Span> {
+fn Index.marks(index: Index, found: Findings, hit: Hit) -> Vec<Span> {
     let spans: Vec<Span> = []
-    for proof in proofs {
-        for posting in index.occurrences(query.clauses[proof.clause].clause, .Only(row)) { spans.push(posting.span()) }
+    for proof in found.proofs_of(hit) {
+        for posting in index.occurrences(found.query.clauses[proof.clause].clause, .Only(hit.row)) { spans.push(posting.span()) }
     }
     spans.sort()
     let merged: Vec<Span> = []
@@ -180,7 +174,5 @@ priv fn Index.add_context(index: Index, mut report: LineReport, radius: u64) {
     report.before.reverse()
     let cursor = TextCursor { at: report.origin, number: report.line - 1 }
     let _ = next_line(text, mut cursor)
-    for _ in 0..radius {
-        if next_line(text, mut cursor) is .Some(line) { report.after.push(TextRow.new(text, line, SNIPPET_BYTES)) }
-    }
+    while report.after.len() < radius && next_line(text, mut cursor) is .Some(line) { report.after.push(TextRow.new(text, line, SNIPPET_BYTES)) }
 }

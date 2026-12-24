@@ -52,14 +52,14 @@ test "a line leaves a result when its place, its version or its spelling changes
 test "a refresh reads only what changed" {
     let old = entries_of([("a", "one"), ("b", "two"), ("c", "three")])?
     let incoming: Vec<Source> = [Source { path: "b", text: "TWO" }, Source { path: "c", text: "three" }, Source { path: "d", text: "four" }]
-    let kept = refresh(old.clone(), incoming.clone(), [], false)?
+    let kept = refresh(old.clone(), Edits { incoming: incoming.clone(), drop: [], prune: false })?
     assert [kept.added, kept.replaced, kept.dropped, kept.reused] == [1, 1, 0, 2]
     assert [entry.source.path.clone() for entry in kept.entries] == ["a", "b", "c", "d"] && kept.entries[1].source.text == "TWO"
-    let pruned = refresh(old.clone(), incoming.clone(), [], true)?
+    let pruned = refresh(old.clone(), Edits { incoming: incoming.clone(), drop: [], prune: true })?
     assert pruned.dropped == 1 && pruned.entries.len() == 3
-    let dropped = refresh(old.clone(), [], ["a", "c"], false)?
+    let dropped = refresh(old.clone(), Edits { incoming: [], drop: ["a", "c"], prune: false })?
     assert dropped.dropped == 2 && dropped.entries.len() == 1
-    assert failure(try refresh(old.clone(), incoming.clone(), ["d"], false)).contains("twice")
-    assert failure(try refresh(old.clone(), [], ["x"], false)) == "no source is called x"
+    assert failure(try refresh(old.clone(), Edits { incoming: incoming.clone(), drop: ["d"], prune: false })).contains("twice")
+    assert failure(try refresh(old.clone(), Edits { incoming: [], drop: ["x"], prune: false })) == "no source is called x"
     assert Snapshot.encode(kept.entries, PACK_TARGET)? == Snapshot.encode(entries_of([("a", "one"), ("b", "TWO"), ("c", "three"), ("d", "four")])?, PACK_TARGET)?
 }
