@@ -12,7 +12,7 @@ New:
 - Every text file is indexed, not only those with 17 known extensions.
 - A mistake in a query is shown in its place.
 - `sig*` may match any number of words and may begin with a single letter. Queries have no limit on the number of conditions.
-- The names in today's Blood code: `priv`, `extern`, `layer`, `bundle`, attributes and raw strings.
+- The names in today's Blood code: `priv`, `extern`, `layer`, `bundle` and attributes, raw strings, and the names in `${...}`.
 - `export` works from any folder.
 - Programs for Linux and macOS.
 
@@ -20,6 +20,9 @@ Changed:
 
 - There is one kind of snapshot. `--collection` is gone, and `-i` or `--index` reads both older kinds.
 - `build` does what `build`, `scan`, `collect` and `subset` did, `update` what `update`, `sync` and `collect --reuse` did, and `sources` and `verify` what `stats` and `packs` did.
+- Words end at the punctuation of every script, so `lamp` also finds `“lamp”` and `lamp—door`. Snapshots of 0.13.0 open as before, but build them again if their texts have such characters.
+- Front matter, lists and comments in Markdown no longer hide or invent headings.
+- `facets` exits with 1 when nothing matches, as `search` does.
 - `why` and `links` take `PATH:LINE` as one word.
 - `--skip N` takes the place of `--page` and its cursors.
 - JSON: an entry of `proof` has `name`, `count`, `lines`, `rarity`, `boost` and `points`, spans are objects with `start` and `end`, and context is in `before` and `after`.

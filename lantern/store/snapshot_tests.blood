@@ -81,7 +81,7 @@ test "postings that belong to another text are found by verify" {
     let entry = entries_of([("a", "a a")])?[0].clone()
     entry.source.text = "a b"
     let _ = entry.index()?
-    assert failure(try entry.verify()).contains("do not belong to its text")
+    assert failure(try entry.verify()).contains("does not belong to its text")
 }
 
 test "malformed postings are refused, whatever their checksum says" {

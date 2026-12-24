@@ -77,4 +77,4 @@ lantern: expected a word, phrase or group
          ^
 ```
 
-A query has at most 1,024 bytes and 16 levels of parentheses. The program exits with 0 when it found something, 1 when it found nothing and 2 after a mistake.
+A query has at most 1,024 bytes and 16 levels of parentheses. The program exits with 0 when it found something, 1 when it found nothing and 2 after a mistake. `count` prints 0 and exits with 0.

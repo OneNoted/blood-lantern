@@ -43,7 +43,7 @@ priv fn pack_places(places: [Posting], word_ids: [u64], mut out: Vec<u8>) {
 pub fn Entry.verify(entry: Entry) fails { Error } {
     let fresh = Entry.encode(entry.source.clone())?
     if fresh.totals != entry.totals || fresh.postings != entry.postings {
-        fail .Source { path: entry.source.path.clone(), reason: "its postings do not belong to its text" }
+        fail .Source { path: entry.source.path.clone(), reason: "its index does not belong to its text, build it again" }
     }
 }
 

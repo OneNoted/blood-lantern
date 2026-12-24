@@ -102,7 +102,7 @@ priv fn is_folder(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoErro
 }
 
 priv fn read_folder(root: str, naming: Naming) -> Vec<lantern.Source> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let walk = walk.Walk.new(walk.Options.new([root.clone()]))
+    let walk = walk.Walk.new(walk.Options { gitignore: .Always, ..walk.Options.new([root.clone()]) })
     let sources: Vec<lantern.Source> = []
     while walk.next() is .Some(entry) {
         if !(entry.kind is .File) { continue }

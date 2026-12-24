@@ -14,6 +14,7 @@ $ lantern count 'ref:split_words' lantern
 | Query | Finds |
 | --- | --- |
 | `def:split_words` | Where it is declared |
+| `def:Query.parse` | Where a method is declared, with its type as in the code |
 | `ref:split_words` | Where it is used |
 | `symbol:split_words` | Both |
 | `scope:Query` | The declaration and everything in it |
@@ -36,7 +37,7 @@ Posting  30      1 from lantern/index/posting.blood:7:12  45 from lantern/index/
 new      46      -                                        43 from lantern/index/index.blood:28:46
 ```
 
-This reads the text, not the types. Two things with the same name are counted together, and strings and comments are left out.
+This reads the text, not the types. Two things with the same name are counted together. Comments and strings are left out, except the names in `$name` and `${...}`.
 
 ## Sections in Markdown
 
@@ -54,7 +55,7 @@ examples/yard/releases/v2.4.0.md:10:26  2449  The miniature signal box [door] cl
 | `kind:heading` | All headings |
 | `kind:prose`, `kind:code` | Text below a heading, and lines in fenced code |
 
-This works for `.md`, `.markdown` and `.mdx` files, with headings that begin with `#` or are underlined. Together with [saved snapshots](snapshots.md) it answers questions such as which release changed the lamp:
+This works for `.md`, `.markdown` and `.mdx` files, with headings that begin with `#` or are underlined. Headings in lists, comments and front matter do not count. Together with [saved snapshots](snapshots.md) it answers questions such as which release changed the lamp:
 
 ```
 $ lantern facets version lamp examples/yard
