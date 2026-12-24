@@ -6,9 +6,9 @@ In most files Lantern searches words. In [Blood](https://blood-lang.org) code it
 
 ```
 $ lantern search 'def:split_words' lantern
-lantern/index/words.blood:5:8  22273  pub fn [split_words](text: str) -> Vec<Word> {
+lantern/index/words.blood:5:8  22431  pub fn [split_words](text: str) -> Vec<Word> {
 $ lantern count 'ref:split_words' lantern
-7
+9
 ```
 
 | Query | Finds |
@@ -29,10 +29,10 @@ Names have to be spelled exactly, with capitals. `def:"a page can index files, s
 ```
 $ lantern links lantern/index/index.blood:28 lantern
 name     column  defined                                  used
-words    10      -                                        155 from lantern/index/index.blood:18:9
+words    10      -                                        163 from lantern/index/index.blood:18:9
 Map      17      -                                        27 from lantern/index/index.blood:28:17
-str      21      -                                        224 from lantern/error.blood:4:30
-Vec      26      -                                        146 from lantern/index/index.blood:6:49
+str      21      -                                        235 from lantern/error.blood:4:30
+Vec      26      -                                        148 from lantern/index/index.blood:6:49
 Posting  30      1 from lantern/index/posting.blood:7:12  45 from lantern/index/index.blood:28:30
 new      46      -                                        43 from lantern/index/index.blood:28:46
 ```
