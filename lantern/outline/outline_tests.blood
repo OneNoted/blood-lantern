@@ -207,6 +207,36 @@ test "lists, comments and indented code are not headings" {
     assert rows(index, "kind:code")? == "0" && rows(index, "kind:fn hiding")? == "3" && rows(index, "section:fix")? == "1 2"
 }
 
+test "lists, front matter and comments end where Markdown ends them" {
+    let text = """
+        ---
+        title: Yard
+        ---
+        <!-- made by hand
+             -->
+        # Signals
+        - one
+          ```
+          # code
+        # Lamps
+        1. two
+
+           # not a section
+           ~~~
+           # code
+           ~~~
+        2. three
+        ---
+        Doors
+        and gates
+        =========
+        """
+    assert outline([("a.md", text.clone())])? == "6-9 heading Signals\n10-18 heading Lamps\n19-21 heading Doors"
+    let index = index_of([("a.md", text.clone())])?
+    assert rows(index, "kind:code")? == "4 8" && rows(index, "kind:heading")? == "2 5 10" && rows(index, "section:doors")? == "10 11"
+    assert outline([("a.md", "---\nword\n")])? == "" && outline([("a.md", "# ${"é".repeat(300)}")])? == "1-1 heading ${"é".repeat(256)}"
+}
+
 test "links follow the names of a line through every file" {
     let library = library_of([
         ("one.blood", "fn raise() { bell() }\nfn bell() {}\n"), ("two.blood", "fn ring() { raise() bell() raise() \"ghost\" }\nfn bell() {}\n"),
