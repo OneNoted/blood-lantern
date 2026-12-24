@@ -72,7 +72,7 @@
       <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
       <input id="query" type="search" value="{{query}}" aria-label="Search every line" aria-describedby="problem found" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
     </label>
-    <label class="button" id="open"><input type="file" id="folder" webkitdirectory multiple>Open your own folder</label>
+    <label class="button" id="open"><input type="file" id="folder" webkitdirectory multiple><span id="open-label">Open your own folder</span><small>Nothing is uploaded</small></label>
   </form>
   <p id="problem" role="alert"></p>
   <p class="tries needs-scripts" id="tries">Try
@@ -92,7 +92,7 @@
   <div class="matches">
     <div class="tally">
       <p id="found" aria-live="polite">{{found}}</p>
-      <select id="project" class="needs-scripts" aria-label="Search in"><option value="">In every folder</option></select>
+      <select id="project" class="needs-scripts" aria-label="Search in"><option value="">All folders</option></select>
       <button type="button" id="save" class="needs-scripts" title="One HTML file with these texts and this search, for offline use">Save as a page</button>
     </div>
     <ol id="hits">

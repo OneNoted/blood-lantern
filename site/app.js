@@ -44,7 +44,7 @@ function furnish(opened, houses, title) {
   book = {...opened, title, at: new Map(opened.files.map((file, i) => [file.path, i]))}
   pane.furnish(opened.files, title ? null : origin)
   town.build(houses)
-  const names = [new Option("In every folder", ""), ...houses.map(({name, label}) => new Option(label ?? name, name))]
+  const names = [new Option("All folders", ""), ...houses.map(({name, label}) => new Option(label ?? name, name))]
   get("tip").hidden = true
   get("project").replaceChildren(...names)
   get("project").hidden = houses.length < 2
@@ -133,6 +133,10 @@ function remember(query) {
 
 let noted = 0
 let told = 0
+let settled = 0
+
+const UNFINISHED = /\s+(A|AN|O|N|NO|NE|NEA|B|BE|BEF|BEFO|BEFOR)$/
+const time = ms => ms < 1 ? "under 1 ms" : Math.round(ms) + " ms"
 
 function explain(problem, query) {
   const box = get("problem")
@@ -140,14 +144,14 @@ function explain(problem, query) {
   get("tries").hidden = Boolean(problem)
   box.replaceChildren()
   if (!problem) return
-  box.append(problem.message[0].toUpperCase() + problem.message.slice(1) + ".")
+  box.append(problem.message[0].toUpperCase() + problem.message.slice(1).replace(/\.$/, "") + ".")
   if (Number.isInteger(problem.at) && query) {
     const at = new TextDecoder().decode(new TextEncoder().encode(query).slice(0, problem.at)).length
     box.append(" ", element("code", "", query.slice(0, at)), element("code", "here", query.slice(at) || " "))
   }
 }
 
-async function find() {
+async function find(typing = false) {
   if (!book) return
   if (busy) {
     again = true
@@ -155,7 +159,10 @@ async function find() {
   }
   busy = true
   clearTimeout(told)
-  const query = field.value.trim()
+  clearTimeout(settled)
+  const whole = field.value.trim()
+  const query = typing ? whole.replace(UNFINISHED, "") : whole
+  if (query !== whole) settled = setTimeout(find, 700)
   const project = get("project").value
   try {
     if (query) {
@@ -165,9 +172,8 @@ async function find() {
       total = wanted.reduce((lines, group) => lines + group.lines, 0)
       explain(null)
       town.light(found.groups.map(({value, lines}) => ({file: book.at.get(value), lines})), project)
-      const time = found.ms < 1 ? "under 1 ms" : Math.round(found.ms) + " ms"
       get("found").textContent = total
-        ? `${digits(total)} ${total === 1 ? "line" : "lines"} in ${digits(wanted.length)} ${wanted.length === 1 ? "file" : "files"}, ${time}`
+        ? `${digits(total)} ${total === 1 ? "line" : "lines"} in ${digits(wanted.length)} ${wanted.length === 1 ? "file" : "files"}, ${time(found.ms)}`
         : `No line matches${project ? " in " + project : ""}`
       list(0)
       get("hits").scrollTop = 0
@@ -191,7 +197,7 @@ async function find() {
   busy = false
   if (again) {
     again = false
-    find()
+    find(typing)
   }
 }
 
@@ -220,7 +226,7 @@ async function openFolder(files, title) {
     if (!inOrder(opened.files)) opened.files.sort((a, b) => house(a.path) < house(b.path) ? -1 : 1)
     furnish(opened, housesOf(opened.files, title), title)
     const {totals, ms, skipped, full} = opened
-    get("about").textContent = `${digits(totals.lines)} ${totals.lines === 1 ? "line" : "lines"} from “${title}”, indexed in ${Math.round(ms)} ms. They stay in this tab.`
+    get("about").textContent = `${digits(totals.lines)} ${totals.lines === 1 ? "line" : "lines"} from “${title}”, indexed in ${time(ms)}. They stay in this tab.`
     get("yours-text").textContent = full ? "There was more than one search can hold, so some files were left out."
       : skipped ? `Left out ${digits(skipped)} ${skipped === 1 ? "file" : "files"}: hidden, built, or not text.` : ""
     get("yours").hidden = false
@@ -264,7 +270,7 @@ async function dropped(items) {
   openFolder(files.map(({path, file}) => ({path: root ? path.slice(root.length + 1) : path, file})), root || "your files")
 }
 
-field.addEventListener("input", find)
+field.addEventListener("input", () => find(true))
 field.addEventListener("keydown", event => {
   const step = {ArrowDown: 1, ArrowUp: -1}[event.key]
   if (!step || event.isComposing) return
@@ -275,7 +281,7 @@ get("find").addEventListener("submit", event => {
   event.preventDefault()
   find()
 })
-get("project").addEventListener("change", find)
+get("project").addEventListener("change", () => find())
 document.addEventListener("click", event => {
   const button = event.target.closest("button[data-query]")
   if (!button) return
@@ -290,7 +296,7 @@ document.addEventListener("keydown", event => {
 })
 
 const folder = get("folder")
-if (!("webkitdirectory" in folder)) get("open").lastChild.textContent = "Open your own files"
+if (!("webkitdirectory" in folder)) get("open-label").textContent = "Open your own files"
 folder.addEventListener("change", () => {
   const files = [...folder.files]
   const root = files[0]?.webkitRelativePath.split("/")[0]
@@ -360,9 +366,9 @@ canvas.addEventListener("click", async event => {
 
 document.documentElement.classList.add("ready")
 town.build(start.houses)
+town.light(start.lit)
 const wanted = new URL(location).searchParams.get("q")
 if (wanted) field.value = wanted
-else town.light(start.lit)
 try {
   furnish(await ask("collection"), start.houses, "")
   await find()

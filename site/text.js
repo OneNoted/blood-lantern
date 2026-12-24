@@ -25,6 +25,6 @@ export function placed(path, line) {
   const node = element("span", "place")
   const cut = path.includes("/") ? path.indexOf("/") : 0
   if (cut) node.append(element("b", "", path.slice(0, cut)))
-  node.append(path.slice(cut), element("i", "", digits(line)))
+  node.append(path.slice(cut), element("i", "", String(line)))
   return node
 }
