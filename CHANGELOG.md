@@ -23,7 +23,7 @@ Changed:
 - `why` and `links` take `PATH:LINE` as one word.
 - `--skip N` takes the place of `--page` and its cursors.
 - JSON: an entry of `proof` has `name`, `count`, `lines`, `rarity`, `boost` and `points`, spans are objects with `start` and `end`, and context is in `before` and `after`.
-- An exported page is 260 KB before the texts, because it carries the engine, and holds the texts without an index. Pages of large folders are smaller than before.
+- An exported page is 280 KB before the texts, because it carries the engine, and holds the texts without an index. Pages of large folders are smaller than before.
 - `links` takes `assert` for a keyword and `effect` for a name.
 
 Gone:

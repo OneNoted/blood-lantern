@@ -4,7 +4,7 @@
 lantern export yard.html examples/yard --title 'Bracken Yard' -q 'lamp OR "signal box"'
 ```
 
-`yard.html` is one file with the texts and the search engine in it. Open it with a double click. It needs no server and no network, and it asks no other host for anything. An empty page is about 260 KB, and source code adds 40 percent of its size.
+`yard.html` is one file with the texts and the search engine in it. Open it with a double click. It needs no server and no network, and it asks no other host for anything. An empty page is about 280 KB, and source code adds 40 percent of its size.
 
 **Everyone who has the page can read all texts in it**, also those that the first query does not find. Choose what goes in with `--ext`, `--project` or by naming files, as for [snapshots](snapshots.md#what-goes-in). `-i yard.lnt` exports a snapshot.
 

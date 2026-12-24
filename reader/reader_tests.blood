@@ -8,6 +8,10 @@ test "the page is made of the files in web/ and the engine" {
     }
 }
 
+test "the packed engine was built from the sources next to it, or mise run reader was forgotten" {
+    provide { std.sys.Host } { assert engine_sources()? == ENGINE }
+}
+
 test "a page ends with its settings and its data" {
     let page = write_page(Settings { title: "<Yard>", query: "a \"b\"", group: "path" }, b"[]").into_str()?
     assert page.contains("{\"title\":\"\\u003cYard>\",\"query\":\"a \\\"b\\\"\",\"group\":\"path\"}</script>")
