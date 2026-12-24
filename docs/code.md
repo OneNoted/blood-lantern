@@ -6,7 +6,7 @@ In most files Lantern searches words. In [Blood](https://blood-lang.org) code it
 
 ```
 $ lantern search 'def:split_words' lantern
-lantern/index/words.blood:5:8  22431  pub fn [split_words](text: str) -> Vec<Word> {
+lantern/index/words.blood:5:8  22432  pub fn [split_words](text: str) -> Vec<Word> {
 $ lantern count 'ref:split_words' lantern
 9
 ```

@@ -30,12 +30,7 @@ pub struct Index {
     priv references: Map<str, Vec<Posting>> = Map.new()
 }
 
-pub fn Index.add(mut index: Index, move source: Source) fails { Error } {
-    let size = measure_source(source.path, source.text)?
-    index.add_measured(move source, size)?
-}
-
-fn Index.add_measured(mut index: Index, move source: Source, size: Totals) fails { Error } {
+fn Index.add(mut index: Index, move source: Source, size: Totals) fails { Error } {
     index.add_words(move source, size)?
     index.read_outline(index.sources.len() - 1)
 }

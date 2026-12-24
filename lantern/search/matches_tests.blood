@@ -26,7 +26,7 @@ test "filters look at the file and at the line number in it" {
 test "a project is the first folder and nothing similar to it" {
     let paths = ["one/src/a.txt", "one/test/b.txt", "one-old/c.txt", "two/one/d.txt", "ONE/a.txt", "with spaces/file.txt", "top.txt", "/tmp/entry.txt"]
     let index = Index {}
-    for path in paths { index.add(Source { path: path.clone(), text: "signal" })? }
+    for path in paths { add_source(mut index, Source { path: path.clone(), text: "signal" })? }
     for (query, expected) in [
         ("project:one", "0 1"), ("project:ONE", "4"), ("project:\"with spaces\"", "5"), ("project:.", "6"), ("project:/", "7"), ("NOT project:one", "2 3 4 5 6 7"),
     ] { assert rows(index, query)? == expected }

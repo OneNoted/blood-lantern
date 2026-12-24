@@ -19,7 +19,7 @@ pub fn Library.of(move sources: Vec<Source>) -> Library fails { Error } {
         if packs.any({ pack => pack.find_source(source.path) is .Some(_) }) { fail .Repeated(source.path) }
         if !packs[packs.len() - 1].totals.plus(size).fits(PACK_LIMIT) { packs.push(Index {}) }
         let last = packs.len() - 1
-        packs[last].add_measured(move source, size)?
+        packs[last].add(move source, size)?
     }
     .Loaded(packs)
 }

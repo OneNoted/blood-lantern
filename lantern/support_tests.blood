@@ -1,8 +1,13 @@
 namespace lantern
 
+priv fn add_source(mut index: Index, move source: Source) fails { Error } {
+    let size = measure_source(source.path, source.text)?
+    index.add(move source, size)?
+}
+
 priv fn index_of(files: [(str, str)]) -> Index fails { Error } {
     let index = Index {}
-    for (path, text) in files { index.add(Source { path: path.clone(), text: text.clone() })? }
+    for (path, text) in files { add_source(mut index, Source { path: path.clone(), text: text.clone() })? }
     index
 }
 

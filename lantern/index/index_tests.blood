@@ -38,7 +38,7 @@ test "a source that cannot be indexed leaves the index as it was" {
         ("", "text", "cannot be stored"), ("big", "x\n".repeat(65_537), "more than 65536 lines"),
     ]
     for (path, text, reason) in refusals {
-        let refused = failure(try index.add(Source { path: path.clone(), text: text.clone() }))
+        let refused = failure(try add_source(mut index, Source { path: path.clone(), text: text.clone() }))
         assert refused.contains(reason)
         assert index.totals == Totals { files: 1, bytes: 10, lines: 1, words: 2 }
         assert rows(index, "good")? == ""
