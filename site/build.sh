@@ -40,7 +40,7 @@ show() {
 }
 show "why 'lamp NOT night' platform.txt:4" > shown/why
 {
-    show "search 'lamp OR \"signal box\"' yard -n 4"
+    show "search '\"signal box\" OR footbridge' yard -n 3"
     echo
     show "facets version '\"signal box\" OR lamp' yard"
     echo
