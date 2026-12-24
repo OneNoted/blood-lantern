@@ -1,0 +1,121 @@
+namespace lantern.site
+
+struct Book { library: lantern.Library, town: Town, start: lantern.Results, texts: u64 }
+
+@derive(std.Json)
+struct Town { query: str, houses: Vec<House>, lit: Vec<Light> }
+
+@derive(std.Json)
+struct House { name: str, about: str, files: u64 }
+
+@derive(std.Json)
+struct Light { file: u64, lines: u64 }
+
+struct Unknown { name: str }
+
+const START: str = "lamp OR light*"
+const FIRST_HITS: u64 = 12
+const LINES_ABOVE: u64 = 4
+const LINES_SHOWN: u64 = 48
+
+fn Book.open(move sources: Vec<lantern.Source>, projects: str) -> Book fails { lantern.Error } {
+    let library = lantern.Library.of(move sources)?
+    let files = library.sources()?
+    let houses: Vec<House> = []
+    for file in files {
+        let name = lantern.project_of(file.path)
+        if houses.is_empty() || houses[houses.len() - 1].name != name { houses.push(House { name: name.clone(), about: about(projects, name), files: 0 }) }
+        houses[houses.len() - 1].files += 1
+    }
+    let found = library.find(lantern.Query.parse(START)?)?
+    let lit: Vec<Light> = []
+    for group in library.facets(found.hits, .Path, std.u64.MAX)?.groups {
+        let file = files.find_index { file => file.path == group.value } ?? continue
+        lit.push(Light { file, lines: group.lines })
+    }
+    let start = library.results(found, found.hits, lantern.Page { skip: 0, limit: FIRST_HITS, context: 0 })?
+    let texts: u64 = 0
+    for file in files { texts += file.bytes }
+    Book { library, town: Town { query: START, houses, lit }, start, texts }
+}
+
+priv fn about(projects: str, name: str) -> str {
+    for line in projects.split("\n") { if (try line.strip_prefix("$name ")) is .Ok(text) { return text.clone() } }
+    ""
+}
+
+fn Book.fill(book: Book, name: str) -> str fails { lantern.Error, Unknown } {
+    let totals = book.library.totals()
+    match name {
+        "town" => std.json.encode(book.town).replace("<", "\\u003c"),
+        "query" => escape(START),
+        "hits" => book.show_hits(),
+        "source" => book.show_source()?,
+        "place" => show_place(book.start.hits[0].path, book.start.hits[0].line),
+        "found" => "${group_digits(book.start.total)} lines in ${group_digits(book.town.lit.len())} files",
+        "files" => group_digits(totals.files),
+        "lines" => group_digits(totals.lines),
+        "words" => group_digits(totals.words),
+        "megabytes" => "${(book.texts + 500_000) / 1_000_000}",
+        "projects" => "${book.town.houses.len()}",
+        _ => {
+            let query = name.strip_prefix("count ") ?? fail Unknown { name: name.clone() }
+            group_digits(book.library.find(lantern.Query.parse(query)?)?.hits.len())
+        },
+    }
+}
+
+fn group_digits(n: u64) -> str {
+    let digits = "$n"
+    if n < 1_000 { digits } else { "${group_digits(n / 1_000)},${digits[digits.len() - 3..]}" }
+}
+
+fn escape(text: str) -> str { text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;") }
+
+fn source_link(path: str, line: u64) -> str {
+    let project = lantern.project_of(path)
+    "https://github.com/OneNoted/blood-$project/blob/main/${escape(path[project.len() + 1..].clone())}#L$line"
+}
+
+fn show_place(path: str, line: u64) -> str {
+    let project = lantern.project_of(path)
+    "<b>${escape(project)}</b>${escape(path[project.len()..].clone())}<i>$line</i>"
+}
+
+fn show_marks(text: str, spans: [lantern.Span]) -> str {
+    let out = ""
+    let at: u64 = 0
+    for span in spans {
+        out.push("${escape(text[at..span.start].clone())}<mark>${escape(text[span.start..span.end].clone())}</mark>")
+        at = span.end
+    }
+    out.push(escape(text[at..].clone()))
+    out
+}
+
+priv fn Book.show_hits(book: Book) -> str {
+    let out = ""
+    for hit in book.start.hits {
+        let indent = hit.snippet.skip_bytes(0) { byte => byte == ' ' || byte == '\t' }
+        let skipped = hit.offset + indent
+        let spans = [lantern.Span { start: span.start - skipped, end: span.end - skipped } for span in hit.spans]
+        let current = if out.is_empty() { " aria-current=\"true\"" } else { "" }
+        let kind = if hit.path.ends_with(".md") { " class=\"prose\"" } else { "" }
+        let scope = if hit.scope is .Some(scope) { escape(scope.qualified) } else { "" }
+        out.push("<li><a href=\"${source_link(hit.path, hit.line)}\"$current><code$kind>${show_marks(hit.snippet[indent..].clone(), spans)}</code>")
+        out.push("<span class=\"place\">${show_place(hit.path, hit.line)}</span><span class=\"scope\">$scope</span></a></li>\n")
+    }
+    out
+}
+
+priv fn Book.show_source(book: Book) -> str fails { lantern.Error } {
+    let hit = book.start.hits[0]
+    let from = std.num.max(hit.line.saturating_sub(LINES_ABOVE), 1)
+    let out = ""
+    for row in book.library.text_rows(hit.path, from, LINES_SHOWN)? {
+        let chosen = row.line == hit.line
+        let text = if chosen { show_marks(row.text, hit.spans) } else { escape(row.text) }
+        out.push("<div class=\"row${if chosen { " on" } else { "" }}\"><span class=\"number\">${row.line}</span><code>$text</code></div>")
+    }
+    out
+}

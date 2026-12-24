@@ -116,7 +116,7 @@ enum Command {
         @cli.Command(help: "Report what would be written")
         dry_run: bool
     }
-    @cli.Command(help: "Bring a snapshot up to date, and read only what changed")
+    @cli.Command(help: "Bring a snapshot up to date, and index only what changed")
     Update {
         @cli.Command(positional: true, help: "Snapshot to change")
         snapshot: str

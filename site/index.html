@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern: full-text search for source code and notes</title>
+<meta name="description" content="Open a folder of code, notes or manuals and search every line as you type. It runs in your browser or a terminal, and nothing is uploaded.">
+<link rel="canonical" href="https://onenoted.github.io/blood-lantern/">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:">
+<meta name="theme-color" content="#123737">
+<meta name="color-scheme" content="light">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lantern">
+<meta property="og:title" content="Lantern: full-text search for source code and notes">
+<meta property="og:description" content="Open a folder of code, notes or manuals and search every line as you type. Nothing is uploaded.">
+<meta property="og:url" content="https://onenoted.github.io/blood-lantern/">
+<meta property="og:image" content="https://onenoted.github.io/blood-lantern/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A search field above a town at night. Each house is a project, each window a file, and the files that match are lit.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="preload" href="gelasio.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="town.js">
+<script type="module" src="app.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://onenoted.github.io/blood-lantern/#program",
+      "name": "Lantern",
+      "url": "https://onenoted.github.io/blood-lantern/",
+      "image": "https://onenoted.github.io/blood-lantern/card.png",
+      "description": "Full-text search for folders of source code, notes and manuals, in the browser or in a terminal.",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, any browser with WebAssembly",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Lantern source code",
+      "codeRepository": "https://github.com/OneNoted/blood-lantern",
+      "programmingLanguage": "Blood",
+      "targetProduct": { "@id": "https://onenoted.github.io/blood-lantern/#program" }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="top">
+  <p class="brand"><svg aria-hidden="true" width="27" height="32" viewBox="0 0 27 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 8V6a4.5 4.5 0 0 1 9 0v2M5 11h17l-3.5-4h-10L5 11ZM7 11 5.5 25h16L20 11M5 25l-2 4h21l-2-4"/><path fill="currentColor" stroke="none" d="M14 13c1 3 3 4 3 7a3.5 3.5 0 0 1-7 0c0-2 1-3 2-4v3l2-6Z"/></svg>Lantern</p>
+  <nav aria-label="Project">
+    <a href="#terminal">Command line</a>
+    <a href="https://github.com/OneNoted/blood-lantern/tree/main/docs">Guides</a>
+    <a href="https://github.com/OneNoted/blood-lantern">Source</a>
+  </nav>
+</header>
+<main>
+<section class="sky" aria-label="Search">
+  <div class="lede">
+    <h1>Search a whole folder as you type</h1>
+    <p id="about">This town is the source and the manuals of {{projects}} programs, {{lines}} lines. Each window is a file, and it lights up when a line in it matches.</p>
+    <noscript><p>Turn on JavaScript to search. Below are the first matches for <code>{{query}}</code>.</p></noscript>
+  </div>
+  <form id="find" class="needs-scripts" role="search">
+    <label class="field">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+      <input id="query" type="search" value="{{query}}" aria-label="Search every line" aria-describedby="problem found" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    </label>
+    <label class="button" id="open"><input type="file" id="folder" webkitdirectory multiple>Open your own folder</label>
+  </form>
+  <p id="problem" role="alert"></p>
+  <p class="tries needs-scripts" id="tries">Try
+    <button type="button" data-query="&quot;division by zero&quot;">"division by zero"</button>
+    <button type="button" data-query="gear* NEAR/4 teeth">gear* NEAR/4 teeth</button>
+    <button type="button" data-query="def:Error">def:Error</button>
+    <button type="button" data-query="section:limits browser">section:limits browser</button>
+  </p>
+  <p class="yours" id="yours" hidden><span id="yours-text"></span> <button type="button" id="return">Return to the {{projects}} programs</button></p>
+  <div class="town needs-scripts" id="town-frame">
+    <canvas id="town" role="img" aria-label="One house for each top-level folder, one window for each file. Files with a match are lit."></canvas>
+    <p id="tip" hidden></p>
+  </div>
+</section>
+
+<section class="desk" id="desk" aria-label="Matches">
+  <div class="matches">
+    <div class="tally">
+      <p id="found" aria-live="polite">{{found}}</p>
+      <select id="project" class="needs-scripts" aria-label="Search in"><option value="">In every folder</option></select>
+      <button type="button" id="save" class="needs-scripts" title="One HTML file with these texts and this search, for offline use">Save as a page</button>
+    </div>
+    <ol id="hits">
+{{hits}}</ol>
+  </div>
+  <article class="pane" id="pane" aria-label="The file around the match" tabindex="-1">
+    <header>
+      <p class="place" id="place">{{place}}</p>
+      <a id="origin" class="needs-scripts" hidden>On GitHub</a>
+      <p id="why"></p>
+    </header>
+    <div class="lines" id="lines" tabindex="0" role="region" aria-label="Text">{{source}}</div>
+  </article>
+</section>
+
+<div class="paper">
+<section>
+  <h2>Ask for more than a word</h2>
+  <div>
+    <p>A query is about one line. Words next to each other must all be on it, <code>OR</code> and <code>NOT</code> do what they say, and a field narrows down where the line is. Press a query to run it.</p>
+    <table>
+      <thead><tr><th scope="col">Query</th><th scope="col">Finds</th><th scope="col">Lines here</th></tr></thead>
+      <tbody>
+      <tr><td><button type="button" data-query="&quot;division by zero&quot;">"division by zero"</button></td><td>These words in this order</td><td>{{count "division by zero"}}</td></tr>
+      <tr><td><button type="button" data-query="gear* NEAR/4 teeth">gear* NEAR/4 teeth</button></td><td>At most four words between them. <code>gear*</code> is every word that begins like this</td><td>{{count gear* NEAR/4 teeth}}</td></tr>
+      <tr><td><button type="button" data-query="undo NOT project:cartograph">undo NOT project:cartograph</button></td><td>Undo, but not in the sailing game</td><td>{{count undo NOT project:cartograph}}</td></tr>
+      <tr><td><button type="button" data-query="ext:md (storm OR wind)">ext:md (storm OR wind)</button></td><td>Weather, only in Markdown files</td><td>{{count ext:md (storm OR wind)}}</td></tr>
+      <tr><td><button type="button" data-query="section:limits browser">section:limits browser</button></td><td>Under a Markdown heading that contains “limits”</td><td>{{count section:limits browser}}</td></tr>
+      <tr><td><button type="button" data-query="def:Error">def:Error</button></td><td>Where something named <code>Error</code> is declared in Blood code. <code>ref:Error</code> is where it is used</td><td>{{count def:Error}}</td></tr>
+      </tbody>
+    </table>
+    <p><a href="https://github.com/OneNoted/blood-lantern/blob/main/docs/search.md">Everything a query can say</a></p>
+  </div>
+</section>
+
+<section>
+  <h2>Ask why a line is missing</h2>
+  <div>
+    <p>Matches are ranked with BM25: a rare word counts more than a common one, and a short line more than a long one. Every score comes with its sum. Press any line number in a file to see what the query made of that line, or ask in a terminal.</p>
+    <pre tabindex="0"><code>{{file why}}</code></pre>
+    <p>The lamp is there, and so is the night train, so <code>NOT night</code> rules the line out.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Hand over a page that searches itself</h2>
+  <div>
+    <p><strong>Save as a page</strong> above, or <code>lantern export</code> in a terminal, writes one HTML file with your texts and the search engine in it. Send it to someone or keep it with a release. It needs no server and no network. An empty one is about 260 KB, and everyone who has the file can read all of the texts in it.</p>
+    <p><a class="picture" href="reader/"><img src="reader.webp" width="1280" height="800" loading="lazy" alt="An exported page with Lantern's own guides and source: matches on the left, the chosen file on the right with the found words marked"></a></p>
+    <p><a href="reader/">Open such a page: Lantern’s own guides and source</a></p>
+  </div>
+</section>
+
+<section id="terminal">
+  <h2>In a terminal</h2>
+  <div>
+    <p>The same search, without a browser. Give it files or folders, or nothing for the current one. It skips what <code>.gitignore</code> skips.</p>
+    <pre tabindex="0"><code>{{file session}}</code></pre>
+    <p>For something you search every day, <code>lantern build</code> saves the index in a file and <code>lantern update</code> indexes only what changed. A million words in 2,000 files take about 0.2 seconds to index on a current PC.</p>
+    <h3>Install</h3>
+    <p>Download a program for Linux or macOS from the <a href="https://github.com/OneNoted/blood-lantern/releases/latest">latest release</a> and unpack it. It is a single file. Or build it with <a href="https://blood-lang.org">Blood</a>, which needs Clang 16 or newer:</p>
+    <pre tabindex="0"><code>curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/OneNoted/blood-lantern
+cd blood-lantern
+blood pkg update
+mkdir -p build
+blood build -o build/lantern</code></pre>
+  </div>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <div>
+    <p>Lantern keeps one list for each word: every line it is on, and where on that line. A phrase or <code>NEAR</code> walks two lists side by side. <code>AND</code>, <code>OR</code> and <code>NOT</code> are operations on sets of lines, one bit per line, which is why a query over {{words}} words is done in a few milliseconds. Scores are whole numbers, so they come out the same on every machine.</p>
+    <p>This page, the saved pages and the program all run the same engine. It is written in <a href="https://blood-lang.org">Blood</a>, a young systems language, and compiled to WebAssembly for the browser. In Blood a function that reads a file or the clock has to say so in its signature, and the compiler checks that. No function of the engine does. It is given bytes and returns answers, and the program around it does the reading.</p>
+    <p>If you want the search in a page of your own, take <a href="https://github.com/OneNoted/blood-lantern/blob/main/docs/embedding.md">the WebAssembly file and 60 lines of JavaScript</a>.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Where it stops</h2>
+  <div>
+    <ul>
+      <li>It finds words, not meanings. There is no stemming, no fuzzy matching and no regular expressions. <code>parseInt</code> is one word, <code>parse_int</code> is two.</li>
+      <li>It knows where names are declared only in Blood code, and headings only in Markdown. In other files it searches the text.</li>
+      <li>Plain text only, no PDF or Word files. One search holds up to 8,192 files of 4 MB each, 128 MB together.</li>
+      <li>Everything is read into memory. For a source tree that is fine, for a disk full of logs it is not.</li>
+      <li>Blood is pre-alpha, and Lantern is as young.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>From the same town</h2>
+  <div>
+    <p>You have been searching their source. <a href="https://onenoted.github.io/blood-quarry/">Quarry</a> asks questions of CSV files in SQL. <a href="https://onenoted.github.io/blood-galley/">Galley</a> sets a manuscript as a PDF. <a href="https://github.com/OneNoted/blood-lode">Lode</a> reads the history of a Git repository. All {{projects}} are in <a href="https://github.com/OneNoted/blood-transfusions-boogaloo">one collection</a>.</p>
+  </div>
+</section>
+</div>
+</main>
+<footer>
+  <p><a href="https://github.com/OneNoted/blood-lantern">Lantern on GitHub</a></p>
+</footer>
+<script type="application/json" id="town-data">{{town}}</script>
+</body>
+</html>

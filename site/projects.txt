@@ -1,0 +1,24 @@
+apogee a mountain flight game in 3D
+atoll FAT disk images
+cartograph a sailing and trading game
+daybook a calendar planner
+etch circuit board layout
+farad a circuit simulator
+firefly a 16-bit computer
+folio a spreadsheet
+fulcrum a physics engine
+galley typeset PDFs from plain text
+groove a FLAC audio editor
+hearth a WebAssembly debugger
+kestrel a RISC-V assembler and simulator
+lantern this search engine
+lode a Git history reader
+nightjar public transport journeys
+optic a photo editor
+quarry SQL on CSV files
+ridgeline terrain maps
+rivet solid models of parts
+shuttle a parser generator
+soundloom a music synthesizer
+spruce a scripting language
+strata a log for flash memory

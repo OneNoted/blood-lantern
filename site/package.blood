@@ -1,0 +1,9 @@
+Package {
+    name: "lantern.site"
+    entry: "lantern.site.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "lantern", caps: [] }
+        Dep { name: "lantern.reader", caps: [.Fs, .Stdio] }
+    ]
+}

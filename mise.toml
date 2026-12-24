@@ -19,6 +19,10 @@ run = [
   "build/reader",
 ]
 
+[tasks.site]
+description = "Build the web page in build/site"
+run = "site/build.sh"
+
 [tasks.page-test]
 description = "Use exported pages in headless Chromium"
 depends = ["build"]
