@@ -66,7 +66,7 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
             let sources: Vec<lantern.Source> = []
             for entry in move selection.entries(input)? { sources.push(entry.source) }
             let settings = lantern.reader.Settings { title: title.clone(), query: query.clone() ?? "", group: group.name() }
-            create(output, lantern.reader.write_page(settings, std.bytes.of_str(std.json.encode(sources))))?
+            create(output, lantern.reader.write_page(settings, std.json.encode(sources)))?
             print("wrote $output\n")?
         },
         .Plan(query) => print("${printable(read_query(query)?.plan())}\n")?,

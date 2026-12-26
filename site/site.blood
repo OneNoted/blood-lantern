@@ -34,7 +34,7 @@ priv fn Site.build(site: Site) needs { std.sys.Fs } fails { std.sys.IoError, std
     let snapshot = lantern.Snapshot.open(std.sys.Fs.read(site.snapshot)?)?
     let sources: Vec<lantern.Source> = []
     for entry in move snapshot.entries()? { if belongs(entry.source) { sources.push(entry.source) } }
-    let texts = std.bytes.of_str(std.json.encode(sources))
+    let texts = std.json.encode(sources)
     std.sys.Fs.write_atomic("${site.out}/collection.bin", std.compress.deflate.deflate_zlib_level(texts, 9))?
     std.sys.Fs.write_atomic("${site.out}/reader.page", empty_reader())?
     let mark = std.enc.base64_str(std.sys.Fs.read("site/mark.svg")?, .Standard)
@@ -44,7 +44,7 @@ priv fn Site.build(site: Site) needs { std.sys.Fs } fails { std.sys.IoError, std
 
     let book = Book.open(move sources, std.sys.Fs.read_text("site/projects.txt")?)?
     let parts = std.sys.Fs.read_text("site/index.html")?.split("{{")
-    let page = std.bytes.of_str(parts[0])
+    let page = std.text.into_bytes(std.mem.take(mut parts[0]))
     for part in parts.view_of()[1..] {
         let halves = part.split("}}")
         let name = halves[0]
