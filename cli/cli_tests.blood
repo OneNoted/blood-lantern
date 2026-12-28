@@ -18,7 +18,8 @@ priv fn lantern(words: Vec<str>) -> Outcome needs { std.sys.Env, std.sys.Fs, std
 }
 
 priv fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")?
+    let folder = std.path.parent(path) ?? ""
+    if folder != "" { std.sys.Fs.make_dir_all(folder)? }
     std.sys.write_text(path, text)?
 }
 

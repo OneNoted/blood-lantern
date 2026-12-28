@@ -102,13 +102,14 @@ priv fn is_folder(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoErro
 }
 
 priv fn read_folder(root: str, naming: Naming) -> Vec<lantern.Source> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let walk = walk.Walk.new(walk.Options { gitignore: .Always, ..walk.Options.new([root.clone()]) })
+    let walk = walk.Walk.new(walk.Options { gitignore: .Always, ..walk.Options.from_strs([root.clone()]) })
     let sources: Vec<lantern.Source> = []
     while walk.next() is .Some(entry) {
         if !(entry.kind is .File) { continue }
-        let path = if naming is .FromFolder || root == "." { entry.rel.clone() } else { entry.path.clone() }
+        let from = entry.path.to_str_lossy()
+        let path = if naming is .FromFolder || root == "." { entry.rel.to_str_lossy() } else { from.clone() }
         try {
-            let source = lantern.Source.from_bytes(path, read_file(entry.path, lantern.FILE_BYTES)?)?
+            let source = lantern.Source.from_bytes(path, read_file(from, lantern.FILE_BYTES)?)?
             let _ = lantern.measure_source(source.path, source.text)?
             sources.push(source)
         } catch {
