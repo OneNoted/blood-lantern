@@ -4,7 +4,7 @@ Lock {
       name: "git.config"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      commit: "635fdfc3b31d20361847ba01d5da6d3fd8193937"
       hash: "blake3:605c1f19e66b497aed0265e78c966ce176ecb62d7a61b64650867d07958554c6"
       path: "pkg/git/config"
     }
@@ -12,18 +12,18 @@ Lock {
       name: "semver"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.26"
-      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
-      hash: "blake3:0c785693461e40537d9a29dd73f4e84fe4e354cc1fd4ba2a5ddb90d656047ec9"
+      ref: "refs/tags/v0.0.27"
+      commit: "635fdfc3b31d20361847ba01d5da6d3fd8193937"
+      hash: "blake3:9376a67fa4ddf15279e2fbe4e1d33119366b8a248887502738dc032f835781f7"
       path: "pkg/semver"
     }
     LockedDep {
       name: "verify"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.26"
-      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
-      hash: "blake3:d25cf4bb535f147a3b9029e4cf117ea87a2aa94edfaf9d0b1d82c877823243f1"
+      ref: "refs/tags/v0.0.27"
+      commit: "635fdfc3b31d20361847ba01d5da6d3fd8193937"
+      hash: "blake3:d1f071c3f44a5455db67fe85210b6ce3425b7e9b32ed8f49f118ddfca0f45721"
       path: "pkg/verify"
       test_only: true
     }
@@ -31,9 +31,9 @@ Lock {
       name: "walk"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.26"
-      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
-      hash: "blake3:22b17827023ac5fcbb382e3ea3d21e879d8eae8558464b43caeadafbfbd8a8e1"
+      ref: "refs/tags/v0.0.27"
+      commit: "635fdfc3b31d20361847ba01d5da6d3fd8193937"
+      hash: "blake3:41075f68f1def9439e35bf22432bd85d72929512f40332120df19d60df666bd8"
       path: "pkg/walk"
       deps: ["git.config"]
       caps: [.Env, .Fs]
