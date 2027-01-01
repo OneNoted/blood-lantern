@@ -76,6 +76,17 @@ priv fn Index.list_sources(index: Index, mut reports: Vec<SourceReport>) {
     for line in index.lines { reports[first + line.file].words += line.words }
 }
 
+pub fn Library.resolve_path(library: Library, path: str) -> str fails { Error } {
+    let wanted = std.path.normalize(path)
+    let fallback: Option<str> = .None
+    for report in move library.sources()? {
+        if report.path == wanted { return report.path.clone() }
+        if fallback is .None && std.path.normalize(report.path) == wanted { fallback = .Some(report.path.clone()) }
+    }
+    let .Some(found) = fallback else { fail .Missing(path.clone()) }
+    found
+}
+
 pub fn Library.text_rows(library: Library, path: str, from: u64, count: u64) -> Vec<TextRow> fails { Error } {
     let rows: Vec<TextRow> = []
     let number = library.find_pack(path)?

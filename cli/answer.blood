@@ -16,7 +16,8 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
         },
         .Why { query, place, input, json } => {
             let library = open_library(input.or_only(place.path))?
-            print_report(library.trace(library.find(read_query(query)?)?, place.path, place.line)?, json)?
+            let path = library.resolve_path(place.path)?
+            print_report(library.trace(library.find(read_query(query)?)?, path, place.line)?, json)?
         },
         .Concord { phrase, input, listing } => {
             let uses = open_library(input)?.concord(phrase, listing.limit)?
@@ -29,7 +30,11 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
             return found(words.total, listing, "no word begins like this")
         },
         .Outline { input, json } => print_report(open_library(input)?.outline()?, json)?,
-        .Links { place, input, json } => print_report(open_library(input.or_only(place.path))?.links(place.path, place.line)?, json)?,
+        .Links { place, input, json } => {
+            let library = open_library(input.or_only(place.path))?
+            let path = library.resolve_path(place.path)?
+            print_report(library.links(path, place.line)?, json)?
+        },
         .Session { input, listing, context, explain } => return hold_session(open_library(input)?, listing, context, explain)?,
         .Build { output, input, selection, dry_run } => {
             if !dry_run { check_unused(output)? }

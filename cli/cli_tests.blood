@@ -253,6 +253,29 @@ test "a folder has one stored path however it is spelled" {
     }
 }
 
+test "paths with a leading dot are found by every command" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        write("notes.txt", "lamp\n")?
+        write("main.blood", "pub fn light() { lamp() }\nfn lamp() {}\n")?
+        let why = lantern(["why", "lamp", "./notes.txt:1"])?
+        assert why.code == 0 && why.out.contains("notes.txt:1")
+        let links = lantern(["links", "./main.blood:1"])?
+        assert links.code == 0 && links.out.contains("main.blood:1")
+        assert lantern(["build", "s.lnt", "./notes.txt", "./main.blood"])?.code == 0
+        assert lantern(["show", "./s.lnt", "./notes.txt"])?.out == "lamp\n"
+        write("notes.txt", "lamp two\n")?
+        assert lantern(["build", "s2.lnt", "notes.txt"])?.code == 0
+        assert lantern(["changes", "./s.lnt", "./s2.lnt"])?.out.contains("modified")
+        assert lantern(["changes", "./s.lnt", "s2.lnt"])?.out.contains("modified")
+        assert lantern(["changes", "s.lnt", "./s2.lnt"])?.out.contains("modified")
+        let dropped = lantern(["update", "./s2.lnt", "--drop", "./notes.txt"])?
+        assert dropped.code == 0 && dropped.out == "0 added, 0 replaced, 1 dropped, 0 kept\n"
+        write_old_snapshot("old.lnt", [("./a/1.txt", "lamp\n")])?
+        assert lantern(["show", "old.lnt", "a/1.txt"])?.out == "lamp\n"
+        assert lantern(["why", "lamp", "-i", "old.lnt", "a/1.txt:1"])?.code == 0
+    }
+}
+
 test "a folder or an extension that is not there is refused before anything is written" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
         write_yard()?
