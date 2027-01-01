@@ -14,13 +14,32 @@ pub fn split_words(text: str) -> Vec<Word> {
 priv fn next_word(text: str, mut at: u64) -> Option<Span> {
     while at < text.len() && !is_letter_at(text, at) { at = text.next_grapheme(at) }
     let start = at
-    while at < text.len() && is_letter_at(text, at) { at = text.next_grapheme(at) }
+    while at < text.len() {
+        if is_letter_at(text, at) { at = text.next_grapheme(at); continue }
+        if is_soft_hyphen_at(text, at) {
+            let probe = at
+            let next = after_soft_hyphens(text, mut probe)
+            if next < text.len() && is_letter_at(text, next) { at = next; continue }
+        }
+        break
+    }
     if at > start { .Some(Span { start, end: at }) } else { .None }
+}
+
+priv fn after_soft_hyphens(text: str, mut at: u64) -> u64 {
+    while at < text.len() && is_soft_hyphen_at(text, at) { at = text.next_grapheme(at) }
+    at
 }
 
 priv fn is_letter_at(text: str, at: u64) -> bool {
     let byte = text.byte(at)
     if byte < 128 { std.text.is_ascii_alnum(byte) } else { std.text.is_alphanumeric(std.text.decode_char(text, at).c) }
+}
+
+priv fn is_soft_hyphen_at(text: str, at: u64) -> bool {
+    if text.byte(at) < 128 { return false }
+    let c: u32 = std.text.decode_char(text, at).c
+    c == 0xad
 }
 
 priv fn count_words(text: str) -> u64 {

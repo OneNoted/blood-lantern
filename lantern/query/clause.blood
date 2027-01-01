@@ -101,8 +101,8 @@ priv fn read_clause(field: Field, value: str, at: u64) -> Clause fails { Error }
             "private" => .Access(false),
             _ => fail refuse(at, "expected public or private"),
         },
-        .Heading => .Heading(lower_nfc(value)),
-        .Section => .Section(lower_nfc(value)),
+        .Heading => .Heading(lower_nfc_of(value, true)),
+        .Section => .Section(lower_nfc_of(value, true)),
         .Version => .Version(read_version(value) ?? fail refuse(at, "expected a semantic version or Unreleased")),
     }
 }

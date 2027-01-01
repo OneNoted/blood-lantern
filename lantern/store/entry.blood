@@ -55,14 +55,15 @@ pub fn Entry.index(entry: Entry) -> Index fails { Error } {
 }
 
 pub fn Index.load(mut index: Index, move entry: Entry) fails { Error } {
-    let totals = index.totals.plus(entry.totals)
+    let loaded = if entry.source.text.contains("\u{ad}") { Entry.encode(entry.source.clone())? } else { entry }
+    let totals = index.totals.plus(loaded.totals)
     totals.check("one index", PACK_LIMIT)?
-    if index.find_source(entry.source.path) is .Some(_) { fail .Repeated(entry.source.path) }
-    index.read_postings(entry) catch {
-        std.Malformed { .. } => fail .Source { path: entry.source.path.clone(), reason: "its postings are damaged" },
+    if index.find_source(loaded.source.path) is .Some(_) { fail .Repeated(loaded.source.path) }
+    index.read_postings(loaded) catch {
+        std.Malformed { .. } => fail .Source { path: loaded.source.path.clone(), reason: "its postings are damaged" },
     }
     index.totals = totals
-    index.sources.push(entry.source)
+    index.sources.push(loaded.source)
     index.read_outline(index.sources.len() - 1)
 }
 

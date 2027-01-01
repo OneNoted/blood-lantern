@@ -32,6 +32,21 @@ test "paths and headings match both normalizations" {
     assert rows(index, "section:résumé")? == "2 3"
 }
 
+test "soft hyphens inside words do not split them" {
+    let index = index_of([("s", "the sta\u{ad}tion lamp\n"), ("doc.md", "# The sta\u{ad}tion\nlamp\n")])?
+    assert rows(index, "station")? == "0 1" && rows(index, "tion")? == "" && rows(index, "sta*")? == "0 1"
+    assert index.occurrences(Query.parse("station")?.clauses[0].clause.clone(), .Every) == [place(0, 1, 4, 13), place(1, 1, 6, 15)]
+    assert index.occurrences(Query.parse("\"station lamp\"")?.clauses[0].clause.clone(), .Every) == [place(0, 1, 4, 18)]
+    assert rows(index, "section:station")? == "1 2" && rows(index, "heading:station")? == "1"
+}
+
+test "a snapshot keeps a word across a soft hyphen" {
+    let entry = entries_of([("s.txt", "the sta\u{ad}tion lamp\n")])?[0].clone()
+    entry.verify()?
+    let index = entry.index()?
+    assert index.occurrences(Query.parse("station")?.clauses[0].clause.clone(), .Every) == [place(0, 1, 4, 13)]
+}
+
 test "filters look at the file and at the line number in it" {
     let index = shelf()?
     for (query, expected) in [
