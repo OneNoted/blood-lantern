@@ -299,9 +299,18 @@ priv fn find_version(title: str) -> Option<str> {
     while at < bytes.len() {
         let start = title.skip_bytes(at) { byte => !in_version(byte) }
         at = title.skip_bytes(start) { byte => in_version(byte) }
-        if at > start && read_version(title[start..at].clone()) is .Some(version) { return .Some(version) }
+        if at > start && !is_date(title[start..at]) && read_version(title[start..at].clone()) is .Some(version) { return .Some(version) }
     }
     .None
+}
+
+priv fn is_date(text: str) -> bool {
+    let parts = text.split(".")
+    if parts.len() != 3 { return false }
+    let day = parts[0].parse_u64() ?? return false
+    let month = parts[1].parse_u64() ?? return false
+    let year = parts[2].parse_u64() ?? return false
+    day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 1000 && year <= 9999
 }
 
 fn read_version(text: str) -> Option<str> {
