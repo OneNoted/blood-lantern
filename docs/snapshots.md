@@ -16,7 +16,7 @@ Every command that reads files takes `-i yard.lnt` instead. Paths in a snapshot 
 
 ## What goes in
 
-Text files that `.gitignore` does not exclude, except hidden ones. Files that are not UTF-8 text, or whose names are not, are left out, and text files that break a [limit](#limits) are named. `--ext md,txt` keeps only these extensions and `--project docs` only this top-level folder. `--dry-run` reports what would be written. `build` can also take parts of another snapshot:
+Text files that `.gitignore` does not exclude, except hidden ones. Files that are not UTF-8 text, or whose names are not, are left out, a count of the files left out for not being UTF-8 text is printed, and text files that break a [limit](#limits) are named. `--ext md,txt` keeps only these extensions and `--project docs` only this top-level folder. `--dry-run` reports what would be written. `build` can also take parts of another snapshot:
 
 ```sh
 lantern build manuals.lnt -i yard.lnt --ext md
@@ -31,7 +31,7 @@ lantern update yard.lnt --drop logs/saturday.txt
 lantern update yard.lnt --stdin notes/today.txt < examples/platform.txt
 ```
 
-`update` compares the files with the snapshot, indexes those that changed and copies the rest. Files that are gone stay in the snapshot until `--prune` or `--drop`. The new snapshot takes the place of the old one in one step, and a second `update` at the same time is refused.
+`update` compares the files with the snapshot, indexes those that changed and copies the rest. Files that are gone stay in the snapshot until `--prune` or `--drop`; a file that is no longer UTF-8 text is dropped and counted. The new snapshot takes the place of the old one in one step, and a second `update` at the same time is refused.
 
 `lantern verify yard.lnt` builds the index again from the texts and compares it.
 

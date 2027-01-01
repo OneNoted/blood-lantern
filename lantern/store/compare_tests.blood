@@ -52,14 +52,16 @@ test "a line leaves a result when its place, its version or its spelling changes
 test "a refresh reads only what changed" {
     let old = entries_of([("a", "one"), ("b", "two"), ("c", "three")])?
     let incoming: Vec<Source> = [Source { path: "b", text: "TWO" }, Source { path: "c", text: "three" }, Source { path: "d", text: "four" }]
-    let kept = refresh(old.clone(), Edits { incoming: incoming.clone(), drop: [], prune: false })?
+    let kept = refresh(old.clone(), Edits { incoming: incoming.clone(), drop: [], unreadable: [], prune: false })?
     assert [kept.added, kept.replaced, kept.dropped, kept.reused] == [1, 1, 0, 2]
     assert [entry.source.path.clone() for entry in kept.entries] == ["a", "b", "c", "d"] && kept.entries[1].source.text == "TWO"
-    let pruned = refresh(old.clone(), Edits { incoming: incoming.clone(), drop: [], prune: true })?
+    let pruned = refresh(old.clone(), Edits { incoming: incoming.clone(), drop: [], unreadable: [], prune: true })?
     assert pruned.dropped == 1 && pruned.entries.len() == 3
-    let dropped = refresh(old.clone(), Edits { incoming: [], drop: ["a", "c"], prune: false })?
+    let dropped = refresh(old.clone(), Edits { incoming: [], drop: ["a", "c"], unreadable: [], prune: false })?
     assert dropped.dropped == 2 && dropped.entries.len() == 1
-    assert failure(try refresh(old.clone(), Edits { incoming: incoming.clone(), drop: ["d"], prune: false })).contains("stored and dropped")
-    assert failure(try refresh(old.clone(), Edits { incoming: [], drop: ["x"], prune: false })) == "no source is called x"
+    let unreadable = refresh(old.clone(), Edits { incoming: [], drop: [], unreadable: ["b", "x"], prune: false })?
+    assert unreadable.dropped == 1 && [entry.source.path.clone() for entry in unreadable.entries] == ["a", "c"]
+    assert failure(try refresh(old.clone(), Edits { incoming: incoming.clone(), drop: ["d"], unreadable: [], prune: false })).contains("stored and dropped")
+    assert failure(try refresh(old.clone(), Edits { incoming: [], drop: ["x"], unreadable: [], prune: false })) == "no source is called x"
     assert Snapshot.encode(kept.entries, PACK_TARGET)? == Snapshot.encode(entries_of([("a", "one"), ("b", "TWO"), ("c", "three"), ("d", "four")])?, PACK_TARGET)?
 }

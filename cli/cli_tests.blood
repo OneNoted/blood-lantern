@@ -23,6 +23,12 @@ priv fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError
     std.sys.write_text(path, text)?
 }
 
+priv fn write_bytes(path: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let folder = std.path.parent(path) ?? ""
+    if folder != "" { std.sys.Fs.make_dir_all(folder)? }
+    std.sys.Fs.write(path, bytes.to_vec())?
+}
+
 priv fn write_yard() needs { std.sys.Fs } fails { std.sys.IoError } {
     write("yard/handbook.md", "# Yard\n\n## Lamps\nThe blue lamp marks the east loop.\n")?
     write("yard/logs/monday.txt", "The lamp was cleaned.\nThe door stuck.\n")?
@@ -64,13 +70,33 @@ test "folders are read whole, and what is no text stays out" {
         let listed = lantern(["count", "lamp", "yard"])?
         write("yard/.gitignore", "wide.js\nsrc/\n")?
         let ignoring = lantern(["count", "lamp", "yard"])?
-        assert ignoring.out == "2\n" && ignoring.err == ""
+        assert ignoring.out == "2\n" && ignoring.err == "lantern: left out 1 file that is not UTF-8 text\n"
         std.sys.Fs.remove("yard/.gitignore")?
-        assert listed.out == "4\n" && listed.err == "lantern: left out yard/wide.js: line 1 is longer than 65535 bytes\n"
+        assert listed.out == "4\n" && listed.err == """
+            lantern: left out yard/wide.js: line 1 is longer than 65535 bytes
+            lantern: left out 1 file that is not UTF-8 text
+
+            """
         assert lantern(["search", "ext:txt lamp", "yard/logs", "yard/src"])?.out.starts_with("yard/logs/monday.txt:1:5")
         assert lantern(["count", "lamp", "yard/missing"])?.err == "lantern: yard/missing: No such file or directory\n"
         assert lantern(["count", "lamp", "yard/photo.png"])?.err.contains("yard/photo.png is not UTF-8 text")
         assert lantern(["count", "lamp", "yard/src", "yard/src/main.blood"])?.err.contains("yard/src/main.blood is there twice")
+    }
+}
+
+test "files that are not UTF-8 are counted and dropped from a snapshot" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        write("enc/a.txt", "lamp one\n")?
+        write("enc/b.txt", "lamp b\n")?
+        assert lantern(["build", "e.lnt", "enc"])?.code == 0
+        write_bytes("enc/a.txt", [108, 97, 109, 112, 32, 0xff])?
+        let searched = lantern(["search", "lamp", "enc"])?
+        assert searched.code == 0 && searched.err == "lantern: left out 1 file that is not UTF-8 text\n"
+        assert searched.out.starts_with("enc/b.txt:1:1")
+        let updated = lantern(["update", "e.lnt", "enc"])?
+        assert updated.out == "0 added, 0 replaced, 1 dropped, 1 kept\n"
+        assert updated.err == "lantern: left out 1 file that is not UTF-8 text\n"
+        assert lantern(["search", "lamp", "-i", "e.lnt"])?.out == "b.txt:1:1  424  [lamp] b\n"
     }
 }
 
