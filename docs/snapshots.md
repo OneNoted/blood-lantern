@@ -16,7 +16,7 @@ Every command that reads files takes `-i yard.lnt` instead. Paths in a snapshot 
 
 ## What goes in
 
-Text files that `.gitignore` does not exclude, except hidden ones. Symbolic links are skipped unless `--follow` is given. Files that are not UTF-8 text, or whose names are not, are left out, a count of the files left out for not being UTF-8 text is printed, and text files that break a [limit](#limits) are named. `--ext md,txt` keeps only these extensions and `--project docs` only this top-level folder. `--dry-run` reports what would be written. `build` can also take parts of another snapshot:
+Text files that `.gitignore` does not exclude, except hidden ones. Symbolic links are skipped unless `--follow` is given. Files that are not UTF-8 text, or whose names are not, are left out. A count of the files that look like text (with a UTF-16 byte order mark, or with no zero byte) is printed on standard error; pictures and programs stay silent. Files that break a [limit](#limits) are named. `--ext md,txt` keeps only these extensions and `--project docs` only this top-level folder. `--dry-run` reports what would be written. `build` can also take parts of another snapshot:
 
 ```sh
 lantern build manuals.lnt -i yard.lnt --ext md

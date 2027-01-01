@@ -39,7 +39,8 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
             for path in drop { if stdin == .Some(path.clone()) { fail lantern.Error.Source { path: path.clone(), reason: "it cannot be stored and dropped at once" } } }
             let loaded = selection.sources(paths, stdin, follow)?
             if prune && loaded.sources.is_empty() { fail .NoText }
-            let edits = lantern.Edits { incoming: loaded.sources, unreadable: loaded.unreadable, drop: drop.clone(), prune }
+            let unreadable: Vec<str> = [item.path.clone() for item in loaded.unreadable]
+            let edits = lantern.Edits { incoming: loaded.sources, unreadable, drop: drop.clone(), prune }
             let done = show_refresh(update(snapshot, edits, dry_run)?)
             print(if dry_run { "would change: $done\n" } else { "$done\n" })?
         },

@@ -66,7 +66,7 @@ fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>, fol
     needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
     let reading = read_paths(paths, .FromFolder, "a snapshot", follow)?
     reading.sources.retain { source => selection.takes(source.path) }
-    reading.unreadable.retain { path => selection.takes(path) }
+    reading.unreadable.retain { item => selection.takes(item.path) }
     let kept = [source.path.clone() for source in reading.sources]
     selection.check_projects(kept)?
     say_unreadable(reading.unreadable)
@@ -96,9 +96,15 @@ priv fn Selection.check_projects(selection: Selection, paths: [str]) fails { Fau
 @derive(Copy)
 enum Naming { AsGiven, FromFolder }
 
+struct LeftOut {
+    path: str
+    from: str
+    text_like: bool
+}
+
 struct Reading {
     sources: Vec<lantern.Source>
-    unreadable: Vec<str>
+    unreadable: Vec<LeftOut>
     totals: lantern.Totals
 }
 
@@ -212,13 +218,22 @@ priv fn read_folder(root: str, naming: Naming, holder: str, follow: bool) -> Rea
                 }
                 if !(stat.kind is .File) { continue }
             }
+            let bytes: Option<Vec<u8>> = try {
+                .Some(read_file(from.clone(), lantern.FILE_BYTES)?)
+            } catch {
+                std.sys.IoError { path, kind } => { naming.leave_out(path, kind)?; .None },
+            }
+            let .Some(bytes) = bytes else { continue }
+            let text_like = looks_like_text(bytes.view_of())
             let loaded: Option<(lantern.Source, lantern.Totals)> = try {
-                let source = lantern.Source.from_bytes(path, read_file(from, lantern.FILE_BYTES)?)?
+                let source = lantern.Source.from_bytes(path, bytes)?
                 let size = lantern.measure_source(source.path, source.text)?
                 .Some((source, size))
             } catch {
-                lantern.Error.NotText { path } => { reading.unreadable.push(path); .None },
-                std.sys.IoError { path, kind } => { naming.leave_out(path, kind)?; .None },
+                lantern.Error.NotText { path } => {
+                    reading.unreadable.push(LeftOut { path, from: std.path.normalize(from.clone()), text_like })
+                    .None
+                },
                 error => { std.sys.Stdio.eprintln("lantern: left out ${printable(error.message())}"); .None },
             }
             if loaded is .Some((source, size)) {
@@ -233,8 +248,15 @@ priv fn read_folder(root: str, naming: Naming, holder: str, follow: bool) -> Rea
     reading
 }
 
-priv fn say_unreadable(paths: [str]) needs { std.sys.Stdio } {
-    let count = paths.len()
+priv fn looks_like_text(bytes: [u8]) -> bool {
+    if bytes.len() >= 2 && (bytes[0] == 0xff && bytes[1] == 0xfe || bytes[0] == 0xfe && bytes[1] == 0xff) { return true }
+    for i in 0..bytes.len() { if bytes[i] == 0 { return false } }
+    true
+}
+
+priv fn say_unreadable(items: [LeftOut]) needs { std.sys.Stdio } {
+    let count: u64 = 0
+    for item in items { if item.text_like { count += 1 } }
     if count == 0 { return }
     let files = if count == 1 { "1 file that is not UTF-8 text" } else { "$count files that are not UTF-8 text" }
     std.sys.Stdio.eprintln("lantern: left out $files")
