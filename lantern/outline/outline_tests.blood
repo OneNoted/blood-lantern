@@ -274,6 +274,11 @@ test "heading text ignores Markdown marks" {
     assert rows(index, "heading:\"run fast now\"")? == "4" && rows(index, "section:\"run fast now\" green")? == "5"
 }
 
+test "a heading of many open marks is read quickly" {
+    let marks = "*a ".repeat(20_000)
+    assert outline([("marks.md", "# $marks\n")])?.starts_with("1-1 heading *a *a")
+}
+
 test "fenced code in a block quote is code" {
     let text = "> ```\n> red lamp\n> ```\n\n```\nblue lamp\n```\n"
     assert outline([("quote.md", text.clone())])? == ""
