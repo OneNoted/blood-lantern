@@ -17,7 +17,7 @@ A block is one file:
 2. For each line with words, its distance from the previous such line, beginning at 0, and its number of words.
 3. The number of different words, and for each a list of where it is, in the order of first use.
 
-A list begins with its length. Words are numbered through the file from 1, and each place is the distance from the previous number and a tag. The tag is twice the byte where the word begins on its line, plus 1 if its width in bytes follows. The first place always has a width. Later ones have it only when it differs. The word itself is not stored: it is the text at the first place, in small letters, normalized to NFC.
+A list begins with its length. Words are numbered through the file from 1, and each place is the distance from the previous number and a tag. The tag is twice the byte where the word begins on its line, plus 1 if its width in bytes follows. The first place always has a width. Later ones have it only when it differs. The word itself is not stored: it is the text at the first place, in small letters, normalized to NFC, with soft hyphens left out.
 
 ## Several packs
 

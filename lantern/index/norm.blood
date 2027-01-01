@@ -1,10 +1,13 @@
 namespace lantern
 
-priv fn normalize_nfc(text: str) -> str {
+priv fn normalize_nfc(text: str) -> str { normalize_nfc_of(text, false) }
+
+priv fn normalize_nfc_of(text: str, drop_soft_hyphen: bool) -> str {
     if std.text.is_ascii(text) { return text.clone() }
     let ordered: Vec<u32> = []
     for (_, c) in text.char_indices() {
         let cp: u32 = c
+        if drop_soft_hyphen && cp == 0xad { continue }
         decompose_ordered(mut ordered, cp)
     }
     let out: Vec<u32> = []
@@ -63,11 +66,11 @@ priv fn decompose_ordered(mut out: Vec<u32>, cp: u32) {
     }
 }
 
-priv fn lower_nfc(text: str) -> str {
+priv fn lower_nfc(text: str) -> str { lower_nfc_of(text, false) }
+
+priv fn lower_nfc_of(text: str, drop_soft_hyphen: bool) -> str {
     if std.text.is_ascii(text) { return std.text.lower(text) }
-    normalize_nfc(std.text.lower(normalize_nfc(text)))
+    normalize_nfc_of(std.text.lower(normalize_nfc_of(text, drop_soft_hyphen)), drop_soft_hyphen)
 }
 
-priv fn word_key(text: str) -> str {
-    lower_nfc(text)
-}
+priv fn word_key(text: str) -> str { lower_nfc_of(text, true) }

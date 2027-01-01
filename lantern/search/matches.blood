@@ -123,7 +123,7 @@ priv fn Index.accepts_line(index: Index, line: Line, clause: Clause) -> bool {
 }
 
 priv fn Scope.is_section_with(scope: Scope, text: str) -> bool {
-    scope.detail is .Section { .. } && lower_nfc(scope.name).contains(text)
+    scope.detail is .Section { .. } && lower_nfc_of(scope.name, true).contains(text)
 }
 
 pub fn project_of(path: str) -> str {

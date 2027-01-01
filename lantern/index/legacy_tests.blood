@@ -1,5 +1,28 @@
 namespace lantern
 
+test "a snapshot from 0.14.0 with a soft hyphen finds the joined word" {
+    let bytes: Vec<u8> = [
+        76, 78, 84, 1, 13, 10, 26, 10, 1, 47, 36, 10, 0, 80, 217, 1, 8, 16, 5, 115, 46, 116, 120, 116, 19, 116,
+        104, 101, 32, 115, 116, 97, 194, 173, 116, 105, 111, 110, 32, 108, 97, 109, 112, 10, 1, 4, 1, 4, 4, 1, 1,
+        1, 3, 1, 2, 9, 3, 1, 3, 19, 4, 1, 4, 29, 4,
+    ]
+    let library = Library.open(Snapshot.open(bytes)?)?
+    let results = library.search(Query.parse("station")?, page(10))?
+    assert results.total == 1 && results.hits[0].spans == [Span { start: 4, end: 13 }]
+    assert library.find(Query.parse("tion")?)?.hits.is_empty()
+}
+
+test "a snapshot from 0.14.0 with an NFD path matches an NFC query" {
+    let bytes: Vec<u8> = [
+        76, 78, 84, 1, 13, 10, 26, 10, 1, 30, 141, 8, 60, 176, 203, 2, 41, 18, 14, 114, 101, 204, 129, 115, 117,
+        109, 101, 204, 129, 46, 116, 120, 116, 5, 108, 97, 109, 112, 10, 1, 1, 1, 1, 1, 1, 1, 1, 4,
+    ]
+    let library = Library.open(Snapshot.open(bytes)?)?
+    let results = library.search(Query.parse("path:résumé lamp")?, page(10))?
+    assert results.total == 1 && results.hits[0].path == "re\u{301}sume\u{301}.txt"
+    assert results.hits[0].spans == [Span { start: 0, end: 4 }]
+}
+
 test "a snapshot from 0.14.0 with NFC and NFD together still finds both" {
     let bytes: Vec<u8> = [
         76, 78, 84, 1, 13, 10, 26, 10, 1, 73, 187, 16, 120, 87, 15, 3, 239, 19, 5, 109, 46, 116, 120, 116, 35,
