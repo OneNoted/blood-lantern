@@ -94,7 +94,7 @@ test "folders are read whole, and what is no text stays out" {
     }
 }
 
-test "files that are not UTF-8 are counted and dropped from a snapshot" {
+test "a file that is no longer UTF-8 keeps its earlier text until prune or drop" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
         write("enc/a.txt", "lamp one\n")?
         write("enc/b.txt", "lamp b\n")?
@@ -104,9 +104,24 @@ test "files that are not UTF-8 are counted and dropped from a snapshot" {
         assert searched.code == 0 && searched.err == "lantern: left out 1 file that is not UTF-8 text\n"
         assert searched.out.starts_with("enc/b.txt:1:1")
         let updated = lantern(["update", "e.lnt", "enc"])?
-        assert updated.out == "0 added, 0 replaced, 1 dropped, 1 kept\n"
-        assert updated.err == "lantern: left out 1 file that is not UTF-8 text\n"
-        assert lantern(["search", "lamp", "-i", "e.lnt"])?.out == "b.txt:1:1  424  [lamp] b\n"
+        assert updated.out == "0 added, 0 replaced, 0 dropped, 2 kept\n"
+        assert updated.err == """
+            lantern: left out 1 file that is not UTF-8 text
+            lantern: enc/a.txt is no longer UTF-8 text, its earlier text stays
+
+            """
+        let kept = lantern(["search", "lamp", "-i", "e.lnt"])?
+        assert kept.out.contains("a.txt:1:1") && kept.out.contains("[lamp] one") && kept.out.contains("b.txt:1:1")
+        let pruned = lantern(["update", "e.lnt", "enc", "--prune"])?
+        assert pruned.out == "0 added, 0 replaced, 1 dropped, 1 kept\n"
+        assert pruned.err == "lantern: left out 1 file that is not UTF-8 text\n"
+        assert !lantern(["search", "lamp", "-i", "e.lnt"])?.out.contains("a.txt")
+        write("enc/a.txt", "lamp one\n")?
+        assert lantern(["build", "d.lnt", "enc"])?.code == 0
+        write_bytes("enc/a.txt", [108, 97, 109, 112, 32, 0xff])?
+        let dropped = lantern(["update", "d.lnt", "enc", "--drop", "a.txt"])?
+        assert dropped.out == "0 added, 0 replaced, 1 dropped, 1 kept\n"
+        assert dropped.err == "lantern: left out 1 file that is not UTF-8 text\n"
     }
 }
 
