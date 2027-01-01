@@ -237,6 +237,23 @@ test "a table stays a table and a rule after it is not a heading" {
     assert rows(index, "section:lamps green")? == "3" && rows(index, "kind:heading")? == "0"
 }
 
+test "HTML blocks hide Markdown until their closing tag" {
+    let pre = """
+        # Yard
+
+        <pre>
+        # not a title
+        </pre>
+
+        The lamp is lit.
+        """
+    assert outline([("pre.md", pre.clone())])? == "1-7 heading Yard"
+    let index = index_of([("pre.md", pre.clone())])?
+    assert rows(index, "section:yard lit")? == "4"
+    assert outline([("open.md", "<pre>\n# hidden\n")])? == ""
+    assert outline([("script.md", "<SCRIPT>\n# hidden\n</Script>\n\n# Shown")])? == "5-5 heading Shown"
+}
+
 test "lists, front matter and comments end where Markdown ends them" {
     let text = """
         ---

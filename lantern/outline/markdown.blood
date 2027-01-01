@@ -8,6 +8,7 @@ priv struct MarkdownScan {
     fence: Option<Fence> = .None
     items: Vec<u64> = []
     in_comment: bool = false
+    html_end: str = ""
     paragraph: Option<Span> = .None
     table: bool = false
 }
@@ -45,6 +46,15 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
     let text = scan.enter_line(raw)
     if scan.in_comment || scan.fence is .None && text.starts_with("<!--") {
         scan.in_comment = !raw.contains("-->")
+        return
+    }
+    if !scan.html_end.is_empty() {
+        if std.text.lower(text).contains(scan.html_end) { scan.html_end = "" }
+        return
+    }
+    if scan.fence is .None && html_block_end(text) is .Some(end) {
+        scan.table = false
+        if !std.text.lower(text).contains(end) { scan.html_end = end }
         return
     }
     if scan.take_fence(text) {
@@ -145,6 +155,23 @@ priv fn MarkdownScan.take_fence(mut scan: MarkdownScan, text: str) -> bool {
 }
 
 priv fn run_length(text: str, marker: u8) -> u64 { text.skip_bytes(0) { byte => byte == marker } }
+
+priv fn html_block_end(text: str) -> Option<str> {
+    if text.is_empty() || text.byte(0) != '<' { return .None }
+    let lower = std.text.lower(text)
+    if html_start(lower, "pre") { return .Some("</pre>".clone()) }
+    if html_start(lower, "script") { return .Some("</script>".clone()) }
+    if html_start(lower, "style") { return .Some("</style>".clone()) }
+    if html_start(lower, "textarea") { return .Some("</textarea>".clone()) }
+    .None
+}
+
+priv fn html_start(lower: str, tag: str) -> bool {
+    let prefix = "<$tag"
+    if !lower.starts_with(prefix) { return false }
+    let at = prefix.len()
+    at == lower.len() || lower.byte(at) == '>' || is_blank(lower.byte(at))
+}
 
 priv fn pipe_cells(text: str) -> u64 {
     let parts = text.split("|")
