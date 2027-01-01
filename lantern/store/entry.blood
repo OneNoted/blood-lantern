@@ -137,5 +137,10 @@ priv fn Index.read_places(mut index: Index, entry: Entry, mut places: Vec<Postin
         }
         index.words.push_at(slot, places[id - 1])
     }
-    if merged { index.words.with_value_mut(slot) { mut postings => postings.sort() } }
+    if merged {
+        index.words.with_value_mut(slot) { mut postings =>
+            let first = postings.len() - count
+            if postings[first] < postings[first - 1] { postings.sort() }
+        }
+    }
 }

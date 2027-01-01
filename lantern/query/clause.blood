@@ -101,10 +101,16 @@ priv fn read_clause(field: Field, value: str, at: u64) -> Clause fails { Error }
             "private" => .Access(false),
             _ => fail refuse(at, "expected public or private"),
         },
-        .Heading => .Heading(lower_nfc_of(value, true)),
-        .Section => .Section(lower_nfc_of(value, true)),
+        .Heading => .Heading(read_title(value, at)?),
+        .Section => .Section(read_title(value, at)?),
         .Version => .Version(read_version(value) ?? fail refuse(at, "expected a semantic version or Unreleased")),
     }
+}
+
+priv fn read_title(value: str, at: u64) -> str fails { Error } {
+    let title = lower_nfc_of(value, true)
+    if title.is_empty() { fail refuse(at, "empty field value") }
+    title
 }
 
 fn read_project(name: str) -> Option<str> {
