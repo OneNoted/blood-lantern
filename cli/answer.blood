@@ -39,9 +39,16 @@ fn Command.answer(command: Command) -> u8 needs { std.sys.Env, std.sys.Fs, std.s
             for path in drop { if stdin == .Some(path.clone()) { fail lantern.Error.Source { path: path.clone(), reason: "it cannot be stored and dropped at once" } } }
             let loaded = selection.sources(paths, stdin, follow)?
             if prune && loaded.sources.is_empty() { fail .NoText }
+            let names: Map<str, str> = Map.new()
+            for item in loaded.unreadable { names.insert(item.path.clone(), item.from.clone()) }
             let unreadable: Vec<str> = [item.path.clone() for item in loaded.unreadable]
             let edits = lantern.Edits { incoming: loaded.sources, unreadable, drop: drop.clone(), prune }
-            let done = show_refresh(update(snapshot, edits, dry_run)?)
+            let done = update(snapshot, edits, dry_run)?
+            for path in done.unreadable_kept {
+                let name = names.lookup(path.clone()) ?? path.clone()
+                std.sys.Stdio.eprintln("lantern: ${printable(name)} is no longer UTF-8 text, its earlier text stays")
+            }
+            let done = show_refresh(done)
             print(if dry_run { "would change: $done\n" } else { "$done\n" })?
         },
         .Changes { before, after, query, project, listing } => {
