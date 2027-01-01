@@ -300,6 +300,49 @@ test "Markdown block rules work together" {
     assert outline([("open.md", "# Yard\n<pre>\n# hidden\n")])? == "1-3 heading Yard"
 }
 
+test "an indented HTML closing tag ends the HTML block" {
+    let text = "# Before\n<pre>\ncode\n    </pre>\n# After\nlamp\n"
+    assert outline([("indent.md", text.clone())])? == "1-4 heading Before\n5-6 heading After"
+    let index = index_of([("indent.md", text.clone())])?
+    assert rows(index, "section:after lamp")? == "5"
+}
+
+test "heading text keeps unmatched emphasis marks" {
+    let text = "# C* API\nlamp\n\n# _private\nlamp\n"
+    assert outline([("plain.md", text)])? == "1-3 heading C* API\n4-5 heading _private"
+}
+
+test "a link target can contain balanced parentheses" {
+    let text = "# [API](docs/api(foo).md)\nlamp\n"
+    assert outline([("link.md", text.clone())])? == "1-2 heading API"
+    let index = index_of([("link.md", text.clone())])?
+    assert rows(index, "heading:api")? == "0" && rows(index, "heading:foo")? == ""
+}
+
+test "blocks that can interrupt a table end it even with a pipe" {
+    let heading = "# Before\n\n| a | b |\n| - | - |\n| x | y |\n# After | API\nlamp\n"
+    assert outline([("heading.md", heading.clone())])? == "1-5 heading Before\n6-7 heading After | API"
+    let index = index_of([("heading.md", heading.clone())])?
+    assert rows(index, "section:\"after | api\" lamp")? == "4"
+    let list = "| a | b |\n| - | - |\n| x | y |\n- item | pipe\n# After\nlamp\n"
+    assert outline([("list.md", list)])? == "5-6 heading After"
+    let rule = "| a | b |\n| - | - |\n| x | y |\n---\n# After\nlamp\n"
+    assert outline([("rule.md", rule)])? == "5-6 heading After"
+    let fence = "| a | b |\n| - | - |\n| x | y |\n```\n# code | pipe\n```\n# After | API\nlamp\n"
+    assert outline([("fence.md", fence)])? == "7-8 heading After | API"
+    let quote = "| a | b |\n| - | - |\n| x | y |\n> quote | pipe\n# After\nlamp\n"
+    assert outline([("quote.md", quote)])? == "5-6 heading After"
+    let html = "| a | b |\n| - | - |\n| x | y |\n<pre>\n# hidden | pipe\n</pre>\n# After | API\nlamp\n"
+    assert outline([("html.md", html)])? == "7-8 heading After | API"
+}
+
+test "a quote inside a list item does not make a heading" {
+    let text = "# Main\n- item\n  > # Hidden\n\n# Next\nlamp\n"
+    assert outline([("listquote.md", text.clone())])? == "1-4 heading Main\n5-6 heading Next"
+    let index = index_of([("listquote.md", text.clone())])?
+    assert rows(index, "heading:hidden")? == ""
+}
+
 test "lists, front matter and comments end where Markdown ends them" {
     let text = """
         ---
