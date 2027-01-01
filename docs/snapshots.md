@@ -31,7 +31,7 @@ lantern update yard.lnt --drop logs/saturday.txt
 lantern update yard.lnt --stdin notes/today.txt < examples/platform.txt
 ```
 
-`update` compares the files with the snapshot, indexes those that changed and copies the rest. Files that are gone stay in the snapshot until `--prune` or `--drop`; a file that is no longer UTF-8 text is dropped and counted. The new snapshot takes the place of the old one in one step, and a second `update` at the same time is refused.
+`update` compares the files with the snapshot, indexes those that changed and copies the rest. Paths are stored without `.` parts, so an older snapshot's `./a/1.txt` becomes `a/1.txt`; if both forms are in the snapshot, the normalized one is kept and the other is dropped. Files that are gone stay in the snapshot until `--prune` or `--drop`; a file that is no longer UTF-8 text is dropped and counted. The new snapshot takes the place of the old one in one step, and a second `update` at the same time is refused.
 
 `lantern verify yard.lnt` builds the index again from the texts and compares it.
 
