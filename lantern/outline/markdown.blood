@@ -9,6 +9,7 @@ priv struct MarkdownScan {
     items: Vec<u64> = []
     in_comment: bool = false
     paragraph: Option<Span> = .None
+    table: bool = false
 }
 
 fn Index.read_sections(mut index: Index, file: u64) {
@@ -50,8 +51,16 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
         if indexed is .Some(row) { index.lines[row].fenced = true }
         return
     }
+    if scan.table {
+        if !text.is_empty() && text.contains("|") { return }
+        scan.table = false
+    }
     if text.is_empty() || text.byte(0) == '\t' || !scan.items.is_empty() { return }
     let marker = text.byte(0)
+    if paragraph is .Some(rows) && table_delimiter_cells(text) is .Some(cells) && cells == pipe_cells(index.text(index.lines[rows.end - 1])) {
+        scan.table = true
+        return
+    }
     if paragraph is .Some(rows) && (marker == '=' || marker == '-') && run_length(text, marker) == text.len() {
         let name = index.text(index.lines[rows.start]).to_owned().trim()
         index.open_section(mut scan, if marker == '=' { 1 } else { 2 }, name, rows)
@@ -136,6 +145,39 @@ priv fn MarkdownScan.take_fence(mut scan: MarkdownScan, text: str) -> bool {
 }
 
 priv fn run_length(text: str, marker: u8) -> u64 { text.skip_bytes(0) { byte => byte == marker } }
+
+priv fn pipe_cells(text: str) -> u64 {
+    let parts = text.split("|")
+    if parts.len() <= 1 { return parts.len() }
+    let cells = parts.len() - if parts[0].trim().is_empty() { 1 } else { 0 } - if parts[parts.len() - 1].trim().is_empty() { 1 } else { 0 }
+    cells
+}
+
+priv fn table_delimiter_cells(text: str) -> Option<u64> {
+    if !text.contains("|") { return .None }
+    let parts = text.split("|")
+    let cells = pipe_cells(text)
+    let found: u64 = 0
+    for i in 0..parts.len() {
+        let part = parts[i].trim()
+        if part.is_empty() && (i == 0 || i + 1 == parts.len()) { continue }
+        if !is_delimiter_cell(part) { return .None }
+        found += 1
+    }
+    if found == cells && found > 0 { .Some(found) } else { .None }
+}
+
+priv fn is_delimiter_cell(cell: str) -> bool {
+    if cell.is_empty() { return false }
+    let start = if cell.byte(0) == ':' { 1 } else { 0 }
+    let end = cell.len()
+    if end > start && cell.byte(end - 1) == ':' { end -= 1 }
+    if end <= start { return false }
+    for at in start..end {
+        if cell.byte(at) != '-' { return false }
+    }
+    true
+}
 
 priv fn is_blank(byte: u8) -> bool { byte == ' ' || byte == '\t' }
 
