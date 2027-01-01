@@ -29,7 +29,7 @@ fn parse_snapshot(path: str, move bytes: Vec<u8>) -> lantern.Snapshot fails { Fa
 
 fn open_library(input: Input) -> lantern.Library needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
     if input.index is .Some(path) { return lantern.Library.open(open_snapshot(path)?)? }
-    let reading = read_paths(input.places(), .AsGiven, "a search")?
+    let reading = read_paths(input.places(), .AsGiven, "a search", input.follow)?
     say_unreadable(reading.unreadable)
     lantern.Library.of(reading.sources)?
 }
@@ -37,7 +37,11 @@ fn open_library(input: Input) -> lantern.Library needs { std.sys.Fs, std.sys.Std
 priv fn Input.places(input: Input) -> Vec<str> { if input.paths.is_empty() { ["."] } else { input.paths.clone() } }
 
 fn Input.or_only(input: Input, path: str) -> Input {
-    if input.index is .None && input.paths.is_empty() { Input { index: .None, paths: [path.clone()] } } else { input.clone() }
+    if input.index is .None && input.paths.is_empty() {
+        Input { index: .None, paths: [path.clone()], follow: input.follow }
+    } else {
+        input.clone()
+    }
 }
 
 fn Selection.entries(selection: Selection, input: Input) -> Vec<lantern.Entry>
@@ -50,7 +54,7 @@ fn Selection.entries(selection: Selection, input: Input) -> Vec<lantern.Entry>
         selection.check_projects(paths)?
         for entry in entries { entry.verify()? }
     } else {
-        let reading = selection.sources(input.places(), .None)?
+        let reading = selection.sources(input.places(), .None, input.follow)?
         for source in move reading.sources { entries.push(lantern.Entry.encode(move source)?) }
         entries.sort_by { a, b => a.source.path.cmp(b.source.path) }
     }
@@ -58,9 +62,9 @@ fn Selection.entries(selection: Selection, input: Input) -> Vec<lantern.Entry>
     entries
 }
 
-fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>) -> Reading
+fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>, follow: bool) -> Reading
     needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
-    let reading = read_paths(paths, .FromFolder, "a snapshot")?
+    let reading = read_paths(paths, .FromFolder, "a snapshot", follow)?
     reading.sources.retain { source => selection.takes(source.path) }
     reading.unreadable.retain { path => selection.takes(path) }
     let kept = [source.path.clone() for source in reading.sources]
@@ -98,11 +102,11 @@ struct Reading {
     totals: lantern.Totals
 }
 
-fn read_paths(paths: [str], naming: Naming, holder: str) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
+fn read_paths(paths: [str], naming: Naming, holder: str, follow: bool) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
     let reading = Reading { sources: [], unreadable: [], totals: lantern.Totals.default() }
     for path in paths {
         if is_folder(path)? {
-            let part = read_folder(path, if paths.len() == 1 { naming } else { .AsGiven }, holder)?
+            let part = read_folder(path, if paths.len() == 1 { naming } else { .AsGiven }, holder, follow)?
             let Reading { sources, unreadable, totals } = move part
             reading.sources.append_move(sources)
             reading.unreadable.append_move(unreadable)
@@ -123,33 +127,108 @@ priv fn is_folder(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoErro
     stat.kind is .Dir
 }
 
-priv fn read_folder(root: str, naming: Naming, holder: str) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
-    let walk = walk.Walk.new(walk.Options { gitignore: .Always, ..walk.Options.from_strs([root.clone()]) })
-    let reading = Reading { sources: [], unreadable: [], totals: lantern.Totals.default() }
-    while walk.next() is .Some(entry) {
-        if !(entry.kind is .File) { continue }
-        let from = entry.path.to_str_lossy()
-        let path = if naming is .FromFolder || root == "." {
-            entry.rel.to_str_lossy()
-        } else {
-            std.path.normalize(from.clone())
-        }
-        let loaded: Option<(lantern.Source, lantern.Totals)> = try {
-            let source = lantern.Source.from_bytes(path, read_file(from, lantern.FILE_BYTES)?)?
-            let size = lantern.measure_source(source.path, source.text)?
-            .Some((source, size))
-        } catch {
-            lantern.Error.NotText { path } => { reading.unreadable.push(path); .None },
-            std.sys.IoError { path, kind } => { naming.leave_out(path, kind)?; .None },
-            error => { std.sys.Stdio.eprintln("lantern: left out ${printable(error.message())}"); .None },
-        }
-        if loaded is .Some((source, size)) {
-            reading.totals = reading.totals.plus(size)
-            lantern.check_library(reading.totals, holder)?
-            reading.sources.push(source)
+priv struct FolderRoot {
+    path: str
+    rel: str
+    active: Vec<str>
+}
+
+priv fn resolved(path: str) -> Option<str> needs { std.sys.Fs } {
+    let result: Result<str, std.sys.IoError> = try { std.sys.Fs.resolve(path)? }
+    match result {
+        .Ok(value) => .Some(value),
+        .Err(_) => .None,
+    }
+}
+
+priv fn add_dir_chain(mut into: Vec<str>, path: str) needs { std.sys.Fs } {
+    let .Some(canon) = resolved(path) else { return }
+    let at = canon
+    loop {
+        if !(into.any { seen => seen == at }) { into.push(at.clone()) }
+        match std.path.parent_view(at) {
+            .Some(parent) => {
+                let next = parent.to_owned()
+                if next.is_empty() {
+                    if !(into.any { seen => seen == "." }) { into.push(".") }
+                    break
+                }
+                if next == at { break }
+                at = next
+            },
+            .None => break,
         }
     }
-    for path in walk.all_errors() { naming.leave_out(path, .Denied)? }
+}
+
+priv fn dir_chain(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let chain: Vec<str> = []
+    add_dir_chain(mut chain, path)
+    chain
+}
+
+priv fn read_folder(root: str, naming: Naming, holder: str, follow: bool) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
+    let reading = Reading { sources: [], unreadable: [], totals: lantern.Totals.default() }
+    let relative = naming is .FromFolder || root == "."
+    let pending: Vec<FolderRoot> = []
+    let active: Vec<str> = []
+    if follow { add_dir_chain(mut active, root) }
+    pending.push(FolderRoot { path: root.clone(), rel: "", active })
+    let at: u64 = 0
+    while at < pending.len() {
+        let dir = pending[at].path.clone()
+        let prefix = pending[at].rel.clone()
+        let active = pending[at].active.clone()
+        at += 1
+        let walk = walk.Walk.new(walk.Options { gitignore: .Always, ..walk.Options.from_strs([dir]) })
+        while walk.next() is .Some(entry) {
+            let is_file = entry.kind is .File
+            let is_link = entry.kind is .Symlink
+            if !is_file && !(follow && is_link) { continue }
+            let from = entry.path.to_str_lossy()
+            let rel = entry.rel.to_str_lossy()
+            let linked_rel = if prefix.is_empty() { rel.clone() } else { std.path.join(prefix, rel.clone()) }
+            let path = if relative { linked_rel.clone() } else { std.path.normalize(from.clone()) }
+            if is_link {
+                let stat: Option<std.sys.Stat> = try {
+                    .Some(std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(from.clone()))?)
+                } catch {
+                    std.sys.IoError { path, kind } => { naming.leave_out(path, kind)?; .None },
+                }
+                let .Some(stat) = stat else { continue }
+                if stat.kind is .Dir {
+                    let parent = std.path.parent(from) ?? "."
+                    let active_now = active.clone()
+                    add_dir_chain(mut active_now, parent)
+                    let target = dir_chain(from)
+                    if target.is_empty() { continue }
+                    let canonical = target[0].clone()
+                    if (active_now.any { seen => seen == canonical }) { continue }
+                    for seen in target {
+                        if !(active_now.any { old => old == seen }) { active_now.push(seen.clone()) }
+                    }
+                    pending.push(FolderRoot { path: from, rel: linked_rel, active: active_now })
+                    continue
+                }
+                if !(stat.kind is .File) { continue }
+            }
+            let loaded: Option<(lantern.Source, lantern.Totals)> = try {
+                let source = lantern.Source.from_bytes(path, read_file(from, lantern.FILE_BYTES)?)?
+                let size = lantern.measure_source(source.path, source.text)?
+                .Some((source, size))
+            } catch {
+                lantern.Error.NotText { path } => { reading.unreadable.push(path); .None },
+                std.sys.IoError { path, kind } => { naming.leave_out(path, kind)?; .None },
+                error => { std.sys.Stdio.eprintln("lantern: left out ${printable(error.message())}"); .None },
+            }
+            if loaded is .Some((source, size)) {
+                reading.totals = reading.totals.plus(size)
+                lantern.check_library(reading.totals, holder)?
+                reading.sources.push(source)
+            }
+        }
+        for path in walk.all_errors() { naming.leave_out(path, .Denied)? }
+    }
     reading.sources.sort_by { a, b => a.path.cmp(b.path) }
     reading
 }
