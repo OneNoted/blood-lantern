@@ -44,10 +44,16 @@ pub fn Snapshot.entries(snapshot: Snapshot) -> Vec<Entry> fails { Error } {
 }
 
 pub fn Snapshot.text(snapshot: Snapshot, path: str) -> str fails { Error } {
+    let wanted = std.path.normalize(path)
+    let fallback: Option<str> = .None
     for number in 0..snapshot.packs.len() {
-        for entry in snapshot.pack(number)? { if entry.source.path == path { return entry.source.text.clone() } }
+        for entry in snapshot.pack(number)? {
+            if entry.source.path == path || entry.source.path == wanted { return entry.source.text.clone() }
+            if fallback is .None && std.path.normalize(entry.source.path) == wanted { fallback = .Some(entry.source.text.clone()) }
+        }
     }
-    fail .Missing(path.clone())
+    let .Some(text) = fallback else { fail .Missing(path.clone()) }
+    text
 }
 
 pub fn Snapshot.encode(entries: [Entry], target: Totals) -> Vec<u8> fails { Error } {
