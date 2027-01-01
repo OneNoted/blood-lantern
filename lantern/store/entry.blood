@@ -103,6 +103,7 @@ priv fn Index.read_places(mut index: Index, entry: Entry, mut places: Vec<Postin
     let id: u64 = 0
     let usual: u64 = 0
     let slot: u64 = 0
+    let merged = false
     for i in 0..count {
         id += bind.unsigned(entry.postings, mut r, places.len() - id)?
         let tag = bind.unsigned(entry.postings, mut r, 2 * LINE_BYTES + 1)?
@@ -116,8 +117,11 @@ priv fn Index.read_places(mut index: Index, entry: Entry, mut places: Vec<Postin
         places[id - 1] = Posting.new(places[id - 1].row(), places[id - 1].word(), span)
         if i == 0 {
             usual = width
-            slot = index.words.ensure(std.text.lower(text[from..from + width]), [])
+            let key = word_key(text[from..from + width])
+            merged = index.words.contains(key)
+            slot = index.words.ensure(key, [])
         }
         index.words.push_at(slot, places[id - 1])
     }
+    if merged { index.words.with_value_mut(slot) { mut postings => postings.sort() } }
 }

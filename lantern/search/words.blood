@@ -7,7 +7,7 @@ pub struct Suggestions { pub total: u64, pub words: Vec<Suggestion> }
 pub struct Suggestion { pub word: str, pub lines: u64, pub uses: u64 }
 
 pub fn Library.suggest(library: Library, prefix: str, limit: u64) -> Suggestions fails { Error } {
-    let stem = std.text.lower(prefix)
+    let stem = lower_nfc(prefix)
     let words: Map<str, Suggestion> = Map.new()
     for number in 0..library.len() {
         library.with_pack(number) { index => index.note_words(stem, mut words) }?

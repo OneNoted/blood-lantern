@@ -11,7 +11,7 @@ test "words keep their byte spans and lose their case" {
 
 test "marks belong to their letter, and punctuation of every script separates words" {
     for (text, words) in [
-        ("“lamp”—l’amp…", "lamp l amp"), ("\u{feff}lamp\u{a0}oil", "lamp oil"), ("雪、灯。", "雪 灯"), ("cafe\u{301} n\u{303}", "cafe\u{301} n\u{303}"),
+        ("“lamp”—l’amp…", "lamp l amp"), ("\u{feff}lamp\u{a0}oil", "lamp oil"), ("雪、灯。", "雪 灯"), ("cafe\u{301} n\u{303}", "café ñ"),
         ("क्षि ५", "क्षि ५"), ("a\u{2028}b\u{200b}c", "a b c"), ("→ ½ €5 ²", "½ 5 ²"), ("\u{301}", ""),
     ] { assert std.text.join([word.key.clone() for word in split_words(text)], " ") == words }
 }

@@ -51,6 +51,7 @@ test "suggestions prefer words on many lines, then words used often" {
     assert words.total == 4 && [item.word.clone() for item in words.words] == ["travel", "trace", "tram"]
     assert words.words[0].lines == 2 && words.words[0].uses == 3
     assert library.suggest("Å", 1)?.words[0].word == "åre" && library.suggest("", 1)?.total == 8
+    assert library.suggest("A\u{30a}", 1)?.words[0].word == "åre"
     assert library.suggest("traine", 5)?.total == 0
 }
 
