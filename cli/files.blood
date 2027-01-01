@@ -29,7 +29,7 @@ fn parse_snapshot(path: str, move bytes: Vec<u8>) -> lantern.Snapshot fails { Fa
 
 fn open_library(input: Input) -> lantern.Library needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
     if input.index is .Some(path) { return lantern.Library.open(open_snapshot(path)?)? }
-    let reading = read_paths(input.places(), .AsGiven, "a search", input.follow)?
+    let reading = read_paths(input.places(), .AsGiven, "a search", input.follow, Selection.all())?
     say_unreadable(reading.unreadable)
     lantern.Library.of(reading.sources)?
 }
@@ -64,9 +64,7 @@ fn Selection.entries(selection: Selection, input: Input) -> Vec<lantern.Entry>
 
 fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>, follow: bool) -> Reading
     needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
-    let reading = read_paths(paths, .FromFolder, "a snapshot", follow)?
-    reading.sources.retain { source => selection.takes(source.path) }
-    reading.unreadable.retain { item => selection.takes(item.path) }
+    let reading = read_paths(paths, .FromFolder, "a snapshot", follow, selection)?
     let kept = [source.path.clone() for source in reading.sources]
     selection.check_projects(kept)?
     say_unreadable(reading.unreadable)
@@ -82,6 +80,8 @@ fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>, fol
     }
     reading
 }
+
+fn Selection.all() -> Selection { Selection { ext: [], project: [] } }
 
 fn Selection.takes(selection: Selection, path: str) -> bool {
     let known = lantern.extension_of(path) ?? ""
@@ -108,17 +108,19 @@ struct Reading {
     totals: lantern.Totals
 }
 
-fn read_paths(paths: [str], naming: Naming, holder: str, follow: bool) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
+fn read_paths(paths: [str], naming: Naming, holder: str, follow: bool, selection: Selection) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
     let reading = Reading { sources: [], unreadable: [], totals: lantern.Totals.default() }
     for path in paths {
         if is_folder(path)? {
-            let part = read_folder(path, if paths.len() == 1 { naming } else { .AsGiven }, holder, follow)?
+            let part = read_folder(path, if paths.len() == 1 { naming } else { .AsGiven }, holder, follow, selection)?
             let Reading { sources, unreadable, totals } = move part
             reading.sources.append_move(sources)
             reading.unreadable.append_move(unreadable)
             reading.totals = reading.totals.plus(totals)
         } else {
-            let source = lantern.Source.from_bytes(std.path.normalize(path), read_file(path, lantern.FILE_BYTES)?)?
+            let stored = std.path.normalize(path)
+            if !selection.takes(stored) { continue }
+            let source = lantern.Source.from_bytes(stored, read_file(path, lantern.FILE_BYTES)?)?
             let size = lantern.measure_source(source.path, source.text)?
             reading.totals = reading.totals.plus(size)
             lantern.check_library(reading.totals, holder)?
@@ -173,7 +175,7 @@ priv fn dir_chain(path: str) -> Vec<str> needs { std.sys.Fs } {
     chain
 }
 
-priv fn read_folder(root: str, naming: Naming, holder: str, follow: bool) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
+priv fn read_folder(root: str, naming: Naming, holder: str, follow: bool, selection: Selection) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
     let reading = Reading { sources: [], unreadable: [], totals: lantern.Totals.default() }
     let relative = naming is .FromFolder || root == "."
     let pending: Vec<FolderRoot> = []
@@ -218,6 +220,7 @@ priv fn read_folder(root: str, naming: Naming, holder: str, follow: bool) -> Rea
                 }
                 if !(stat.kind is .File) { continue }
             }
+            if !selection.takes(path) { continue }
             let bytes: Option<Vec<u8>> = try {
                 .Some(read_file(from.clone(), lantern.FILE_BYTES)?)
             } catch {
