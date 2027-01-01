@@ -301,12 +301,20 @@ test "a heading in a block quote is part of its section" {
     assert outline([("c.md", "# Before\n- <pre>\n  code\n\n# After\nlamp\n")])? == "1-4 heading Before\n5-6 heading After"
 }
 
+test "code in a list inside an indented quote is code" {
+    let index = index_of([("a.md", "   > - item\n   >\n   >   ```\n   >   lamp\n   >   ```\n")])?
+    assert rows(index, "kind:code lamp")? == "1"
+    let wide = index_of([("b.md", "   > - item\n   >     ```\n   >     lamp\n   >     ```\n")])?
+    assert rows(wide, "kind:code lamp")? == "1"
+}
+
 test "heading names keep paths and read badges" {
-    assert outline([("a.md", "# C:\\Users\\alice\n\n# Star \\* mark\n\n# [![Build](badge.svg)](ci) Yard\n\n# [a [b] c](d)\n")])? == """
+    assert outline([("a.md", "# C:\\Users\\alice\n\n# Star \\* mark\n\n# [![Build](badge.svg)](ci) Yard\n\n# [a [b] c](d)\n\n# [Use `[`](api.md)\n")])? == """
         1-2 heading C:\\Users\\alice
         3-4 heading Star * mark
         5-6 heading Build Yard
-        7-7 heading a [b] c
+        7-8 heading a [b] c
+        9-9 heading Use [
         """
 }
 
