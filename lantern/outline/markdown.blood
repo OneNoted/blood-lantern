@@ -47,12 +47,17 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
     if indexed is .Some(row) { index.lines[row].scope = scan.current }
     let text = scan.enter_line(raw)
     let paragraph = std.mem.replace(mut scan.paragraph, .None)
-    if scan.in_comment || scan.fence is .None && text.starts_with("<!--") {
-        scan.in_comment = !raw.contains("-->")
+    if scan.in_comment {
+        if raw.contains("-->") { scan.in_comment = false }
         return
     }
     if !scan.html_end.is_empty() {
         if std.text.lower(text).contains(scan.html_end) { scan.html_end = "" }
+        return
+    }
+    if scan.fence is .None && text.starts_with("<!--") {
+        scan.table = false
+        scan.in_comment = !raw.contains("-->")
         return
     }
     if scan.fence is .None && html_block_end(text) is .Some(end) {
@@ -64,6 +69,7 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
         return
     }
     if scan.take_fence(text) {
+        scan.table = false
         if indexed is .Some(row) { index.lines[row].fenced = true }
         return
     }
@@ -78,7 +84,14 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
         return
     }
     if paragraph is .Some(rows) && (marker == '=' || marker == '-') && run_length(text, marker) == text.len() {
-        let name = index.text(index.lines[rows.start]).to_owned().trim()
+        let name = ""
+        for row in rows.start..rows.end {
+            let part = index.text(index.lines[row]).trim()
+            if !part.is_empty() {
+                if !name.is_empty() { name.push(" ") }
+                name.push(part)
+            }
+        }
         index.open_section(mut scan, if marker == '=' { 1 } else { 2 }, name, rows)
         return
     }
@@ -197,10 +210,10 @@ priv fn run_length(text: str, marker: u8) -> u64 { text.skip_bytes(0) { byte => 
 priv fn html_block_end(text: str) -> Option<str> {
     if text.is_empty() || text.byte(0) != '<' { return .None }
     let lower = std.text.lower(text)
-    if html_start(lower, "pre") { return .Some("</pre>".clone()) }
-    if html_start(lower, "script") { return .Some("</script>".clone()) }
-    if html_start(lower, "style") { return .Some("</style>".clone()) }
-    if html_start(lower, "textarea") { return .Some("</textarea>".clone()) }
+    if html_start(lower, "pre") { return .Some("</pre>") }
+    if html_start(lower, "script") { return .Some("</script>") }
+    if html_start(lower, "style") { return .Some("</style>") }
+    if html_start(lower, "textarea") { return .Some("</textarea>") }
     .None
 }
 
@@ -287,7 +300,9 @@ priv fn clean_range(text: str, from: u64, to: u64) -> str {
             let width = run_length(text[at..to], byte)
             let before = if at > from { text.byte(at - 1) } else { 0 }
             let after = if at + width < to { text.byte(at + width) } else { 0 }
-            if width == 1 && byte == '~' || is_blank(before) && is_blank(after) {
+            let before_blank = at == from || is_blank(before)
+            let after_blank = at + width == to || is_blank(after)
+            if width == 1 && byte == '~' || before_blank && after_blank {
                 out.push(text[at..at + width])
             }
             at += width
