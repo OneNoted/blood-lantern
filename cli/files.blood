@@ -29,7 +29,9 @@ fn parse_snapshot(path: str, move bytes: Vec<u8>) -> lantern.Snapshot fails { Fa
 
 fn open_library(input: Input) -> lantern.Library needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
     if input.index is .Some(path) { return lantern.Library.open(open_snapshot(path)?)? }
-    lantern.Library.of(read_paths(input.places(), .AsGiven)?)?
+    let reading = read_paths(input.places(), .AsGiven)?
+    say_unreadable(reading.unreadable)
+    lantern.Library.of(reading.sources)?
 }
 
 priv fn Input.places(input: Input) -> Vec<str> { if input.paths.is_empty() { ["."] } else { input.paths.clone() } }
@@ -48,27 +50,29 @@ fn Selection.entries(selection: Selection, input: Input) -> Vec<lantern.Entry>
         selection.check_projects(paths)?
         for entry in entries { entry.verify()? }
     } else {
-        let sources = selection.sources(input.places(), .None)?
-        for source in move sources { entries.push(lantern.Entry.encode(move source)?) }
+        let reading = selection.sources(input.places(), .None)?
+        for source in move reading.sources { entries.push(lantern.Entry.encode(move source)?) }
         entries.sort_by { a, b => a.source.path.cmp(b.source.path) }
     }
     if entries.is_empty() { fail .NoText }
     entries
 }
 
-fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>) -> Vec<lantern.Source>
+fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>) -> Reading
     needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
-    let sources = read_paths(paths, .FromFolder)?
-    sources.retain { source => selection.takes(source.path) }
-    let kept = [source.path.clone() for source in sources]
+    let reading = read_paths(paths, .FromFolder)?
+    reading.sources.retain { source => selection.takes(source.path) }
+    reading.unreadable.retain { path => selection.takes(path) }
+    let kept = [source.path.clone() for source in reading.sources]
     selection.check_projects(kept)?
+    say_unreadable(reading.unreadable)
     if stdin is .Some(path) {
         let _ = lantern.measure_source(path, "")?
         let bytes = std.bytes.Bytes.new()
         while bytes.len() <= lantern.FILE_BYTES && std.sys.Stdio.read_in(mut bytes)? > 0 {}
-        sources.push(lantern.Source.from_bytes(std.path.normalize(path), bytes.into_vec())?)
+        reading.sources.push(lantern.Source.from_bytes(std.path.normalize(path), bytes.into_vec())?)
     }
-    sources
+    reading
 }
 
 fn Selection.takes(selection: Selection, path: str) -> bool {
@@ -84,16 +88,24 @@ priv fn Selection.check_projects(selection: Selection, paths: [str]) fails { Fau
 @derive(Copy)
 enum Naming { AsGiven, FromFolder }
 
-fn read_paths(paths: [str], naming: Naming) -> Vec<lantern.Source> needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
-    let sources: Vec<lantern.Source> = []
+struct Reading {
+    sources: Vec<lantern.Source>
+    unreadable: Vec<str>
+}
+
+fn read_paths(paths: [str], naming: Naming) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
+    let reading = Reading { sources: [], unreadable: [] }
     for path in paths {
         if is_folder(path)? {
-            sources.append_move(read_folder(path, if paths.len() == 1 { naming } else { .AsGiven })?)
+            let part = read_folder(path, if paths.len() == 1 { naming } else { .AsGiven })?
+            let Reading { sources, unreadable } = move part
+            reading.sources.append_move(sources)
+            reading.unreadable.append_move(unreadable)
         } else {
-            sources.push(lantern.Source.from_bytes(std.path.normalize(path), read_file(path, lantern.FILE_BYTES)?)?)
+            reading.sources.push(lantern.Source.from_bytes(std.path.normalize(path), read_file(path, lantern.FILE_BYTES)?)?)
         }
     }
-    sources
+    reading
 }
 
 priv fn is_folder(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -101,9 +113,9 @@ priv fn is_folder(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoErro
     stat.kind is .Dir
 }
 
-priv fn read_folder(root: str, naming: Naming) -> Vec<lantern.Source> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn read_folder(root: str, naming: Naming) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let walk = walk.Walk.new(walk.Options { gitignore: .Always, ..walk.Options.from_strs([root.clone()]) })
-    let sources: Vec<lantern.Source> = []
+    let reading = Reading { sources: [], unreadable: [] }
     while walk.next() is .Some(entry) {
         if !(entry.kind is .File) { continue }
         let from = entry.path.to_str_lossy()
@@ -115,16 +127,23 @@ priv fn read_folder(root: str, naming: Naming) -> Vec<lantern.Source> needs { st
         try {
             let source = lantern.Source.from_bytes(path, read_file(from, lantern.FILE_BYTES)?)?
             let _ = lantern.measure_source(source.path, source.text)?
-            sources.push(source)
+            reading.sources.push(source)
         } catch {
-            lantern.Error.NotText { .. } => continue,
+            lantern.Error.NotText { path } => reading.unreadable.push(path),
             std.sys.IoError { path, kind } => naming.leave_out(path, kind)?,
             error => std.sys.Stdio.eprintln("lantern: left out ${printable(error.message())}"),
         }
     }
     for path in walk.all_errors() { naming.leave_out(path, .Denied)? }
-    sources.sort_by { a, b => a.path.cmp(b.path) }
-    sources
+    reading.sources.sort_by { a, b => a.path.cmp(b.path) }
+    reading
+}
+
+priv fn say_unreadable(paths: [str]) needs { std.sys.Stdio } {
+    let count = paths.len()
+    if count == 0 { return }
+    let files = if count == 1 { "1 file that is not UTF-8 text" } else { "$count files that are not UTF-8 text" }
+    std.sys.Stdio.eprintln("lantern: left out $files")
 }
 
 priv fn Naming.leave_out(naming: Naming, path: str, kind: std.sys.IoKind) needs { std.sys.Stdio } fails { std.sys.IoError } {
