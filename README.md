@@ -93,7 +93,7 @@ For each word, Lantern keeps a list of the lines it is on and where on the line.
 | [lantern](lantern) | The engine: `index` and `outline` read texts, `query` parses, `search` matches and ranks, `store` reads and writes snapshots |
 | [cli](cli) | The program |
 | [wasm](wasm) | The engine for the browser, four exported functions |
-| [web](web), [reader](reader) | The page that `export` writes, and the Blood program that packs it |
+| [web](web), [reader](reader) | The page that `export` writes, and the code that packs it |
 | [site](site) | The web page, filled in by a Blood program that uses the engine |
 
 If you came to read [Blood](https://blood-lang.org), start with [clause.blood](lantern/query/clause.blood) and [matches.blood](lantern/search/matches.blood). Each kind of condition is a variant of one enum and holds exactly the values it needs, and `why` runs the same steps as the search. A function that touches files, the clock or the network has to say so in its signature, and the compiler checks that. The engine has no such function, which is why the same code runs in a terminal, in a browser and in tests without files.

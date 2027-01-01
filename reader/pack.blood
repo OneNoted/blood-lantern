@@ -2,24 +2,12 @@ namespace lantern.reader
 
 priv const POLICY: str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; img-src data:; base-uri 'none'; form-action 'none'"
 
-pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
-    try {
-        let page = assemble()?
-        push_data(mut page, "engine", std.sys.Fs.read("build/lantern.wasm")?)
-        let consts = "const ENGINE: u64 = ${engine_sources()?}\n\nconst TEMPLATE: str = \"${pack(page)}\"\n"
-        std.sys.Fs.write_atomic("reader/template.blood", "namespace lantern.reader\n\n$consts")?
-        std.sys.Stdio.write_out("wrote reader/template.blood for a page of ${page.len()} bytes\n")?
-        0
-    } catch {
-        std.sys.IoError { path, kind } => {
-            std.sys.Stdio.eprintln("$path: ${kind.message()}")
-            1
-        },
-        std.Malformed { .. } => {
-            std.sys.Stdio.eprintln("a file in web/ is not UTF-8 text")
-            1
-        },
-    }
+pub fn pack_template() -> u64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let page = assemble()?
+    push_data(mut page, "engine", std.sys.Fs.read("build/lantern.wasm")?)
+    let consts = "const ENGINE: u64 = ${engine_sources()?}\n\nconst TEMPLATE: str = \"${pack(page)}\"\n"
+    std.sys.Fs.write_atomic("reader/template.blood", "namespace lantern.reader\n\n$consts")?
+    page.len()
 }
 
 fn engine_sources() -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {

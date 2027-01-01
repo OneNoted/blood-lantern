@@ -15,7 +15,7 @@ description = "Rebuild the page that export writes, after a change to web/ or to
 run = [
   "mkdir -p build",
   "blood build lantern.wasm --target wasm32-unknown-unknown --emit cdylib --opt z -o build/lantern.wasm",
-  "blood build lantern.reader.main -o build/reader",
+  "blood build lantern.site.pack.main -o build/reader",
   "build/reader",
 ]
 
