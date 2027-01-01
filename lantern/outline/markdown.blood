@@ -1,7 +1,7 @@
 namespace lantern
 
 @derive(Copy)
-priv struct Fence { marker: u8, width: u64, item: u64 }
+priv struct Fence { marker: u8, width: u64, item: u64, quote: u64 }
 
 priv struct MarkdownScan {
     current: Option<u64> = .None
@@ -9,7 +9,10 @@ priv struct MarkdownScan {
     items: Vec<u64> = []
     in_comment: bool = false
     html_end: str = ""
+    html_quote: u64 = 0
+    quote: u64 = 0
     paragraph: Option<Span> = .None
+    last_paragraph: str = ""
     table: bool = false
 }
 
@@ -42,8 +45,8 @@ priv fn front_matter(source: str, lines: [FileLine]) -> u64 {
 
 priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: str, indexed: Option<u64>) {
     if indexed is .Some(row) { index.lines[row].scope = scan.current }
-    let paragraph = std.mem.replace(mut scan.paragraph, .None)
     let text = scan.enter_line(raw)
+    let paragraph = std.mem.replace(mut scan.paragraph, .None)
     if scan.in_comment || scan.fence is .None && text.starts_with("<!--") {
         scan.in_comment = !raw.contains("-->")
         return
@@ -54,7 +57,10 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
     }
     if scan.fence is .None && html_block_end(text) is .Some(end) {
         scan.table = false
-        if !std.text.lower(text).contains(end) { scan.html_end = end }
+        if !std.text.lower(text).contains(end) {
+            scan.html_end = end
+            scan.html_quote = scan.quote
+        }
         return
     }
     if scan.take_fence(text) {
@@ -67,7 +73,7 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
     }
     if text.is_empty() || text.byte(0) == '\t' || !scan.items.is_empty() { return }
     let marker = text.byte(0)
-    if paragraph is .Some(rows) && table_delimiter_cells(text) is .Some(cells) && cells == pipe_cells(index.text(index.lines[rows.end - 1])) {
+    if paragraph is .Some(rows) && table_delimiter_cells(text) is .Some(cells) && cells == pipe_cells(scan.last_paragraph) {
         scan.table = true
         return
     }
@@ -84,6 +90,7 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
         }
     } else if marker != '>' {
         scan.paragraph = .Some(Span { start: if paragraph is .Some(rows) { rows.start } else { row }, end: row + 1 })
+        scan.last_paragraph = text.clone()
     }
 }
 
@@ -120,16 +127,46 @@ priv fn Index.end_sections(mut index: Index, mut scan: MarkdownScan, level: u64,
 priv fn MarkdownScan.item(scan: MarkdownScan) -> u64 { if scan.items.is_empty() { 0 } else { scan.items[scan.items.len() - 1] } }
 
 priv fn MarkdownScan.enter_line(mut scan: MarkdownScan, raw: str) -> str {
-    let indent = run_length(raw, ' ')
-    if indent == raw.len() { return "" }
+    let (depth, start) = scan.read_quote_prefix(raw)
+    if depth != scan.quote {
+        scan.quote = depth
+        scan.items.clear()
+        scan.paragraph = .None
+        scan.table = false
+        if scan.fence is .Some(fence) && depth < fence.quote { scan.fence = .None }
+        if !scan.html_end.is_empty() && depth < scan.html_quote { scan.html_end = "" }
+    }
+    let rest = raw[start..].clone()
+    let indent = run_length(rest, ' ')
+    if indent == rest.len() { return "" }
     while !scan.items.is_empty() && indent < scan.item() { scan.items.truncate(scan.items.len() - 1) }
     if scan.fence is .Some(fence) && indent < fence.item { scan.fence = .None }
     if indent > scan.item() + 3 { return "" }
-    let text = raw[indent..].clone().trim_end()
+    let text = rest[indent..].clone().trim_end()
     let marker = if scan.fence is .None { item_marker(text) } else { 0 }
     if marker == 0 { return text }
     scan.items.push(indent + marker)
     text[marker..].clone()
+}
+
+priv fn MarkdownScan.read_quote_prefix(scan: MarkdownScan, raw: str) -> (u64, u64) {
+    if scan.fence is .Some(fence) { return quote_prefix(raw, fence.quote) }
+    if !scan.html_end.is_empty() { return quote_prefix(raw, scan.html_quote) }
+    quote_prefix(raw, 64)
+}
+
+priv fn quote_prefix(raw: str, limit: u64) -> (u64, u64) {
+    let at: u64 = 0
+    let depth: u64 = 0
+    while depth < limit && at < raw.len() {
+        let spaces = std.num.min(raw.skip_bytes(at) { byte => byte == ' ' } - at, 3)
+        let mark = at + spaces
+        if mark >= raw.len() || raw.byte(mark) != '>' { break }
+        at = mark + 1
+        if at < raw.len() && is_blank(raw.byte(at)) { at += 1 }
+        depth += 1
+    }
+    (depth, at)
 }
 
 priv fn item_marker(text: str) -> u64 {
@@ -151,7 +188,7 @@ priv fn MarkdownScan.take_fence(mut scan: MarkdownScan, text: str) -> bool {
     let marker = text.byte(0)
     let width = run_length(text, marker)
     if marker == '`' && text[width..].contains("`") { return false }
-    scan.fence = .Some(Fence { marker, width, item: scan.item() })
+    scan.fence = .Some(Fence { marker, width, item: scan.item(), quote: scan.quote })
     true
 }
 

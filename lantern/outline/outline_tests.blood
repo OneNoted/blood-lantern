@@ -274,6 +274,13 @@ test "heading text ignores Markdown marks" {
     assert rows(index, "heading:\"run fast now\"")? == "4" && rows(index, "section:\"run fast now\" green")? == "5"
 }
 
+test "fenced code in a block quote is code" {
+    let text = "> ```\n> red lamp\n> ```\n\n```\nblue lamp\n```\n"
+    assert outline([("quote.md", text.clone())])? == ""
+    let index = index_of([("quote.md", text.clone())])?
+    assert rows(index, "kind:code lamp")? == "0 1"
+}
+
 test "lists, front matter and comments end where Markdown ends them" {
     let text = """
         ---
