@@ -3,10 +3,13 @@ namespace lantern
 @derive(Copy)
 priv struct Fence { marker: u8, width: u64, item: u64, quote: u64 }
 
+@derive(Copy)
+priv struct ListItem { indent: u64, quote: u64 }
+
 priv struct MarkdownScan {
     current: Option<u64> = .None
     fence: Option<Fence> = .None
-    items: Vec<u64> = []
+    items: Vec<ListItem> = []
     in_comment: bool = false
     html_end: str = ""
     html_quote: u64 = 0
@@ -52,7 +55,7 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
         return
     }
     if !scan.html_end.is_empty() {
-        if std.text.lower(text).contains(scan.html_end) { scan.html_end = "" }
+        if std.text.lower(raw).contains(scan.html_end) { scan.html_end = "" }
         return
     }
     if scan.fence is .None && text.starts_with("<!--") {
@@ -74,7 +77,7 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
         return
     }
     if scan.table {
-        if !text.is_empty() && text.contains("|") { return }
+        if !text.is_empty() && text.contains("|") && !interrupts_table(scan, text) { return }
         scan.table = false
     }
     if text.is_empty() || text.byte(0) == '\t' || !scan.items.is_empty() { return }
@@ -97,10 +100,8 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
     }
     let .Some(row) = indexed else { return }
     if marker == '#' {
-        let level = run_length(text, '#')
-        if level <= 6 && level < text.len() && is_blank(text.byte(level)) {
-            index.open_section(mut scan, level, title_of(text[level..]), Span { start: row, end: row + 1 })
-        }
+        let level = atx_level(text)
+        if level > 0 { index.open_section(mut scan, level, title_of(text[level..]), Span { start: row, end: row + 1 }) }
     } else if marker != '>' {
         scan.paragraph = .Some(Span { start: if paragraph is .Some(rows) { rows.start } else { row }, end: row + 1 })
         scan.last_paragraph = text.clone()
@@ -137,19 +138,29 @@ priv fn Index.end_sections(mut index: Index, mut scan: MarkdownScan, level: u64,
     }
 }
 
-priv fn MarkdownScan.item(scan: MarkdownScan) -> u64 { if scan.items.is_empty() { 0 } else { scan.items[scan.items.len() - 1] } }
+priv fn MarkdownScan.item(scan: MarkdownScan) -> u64 {
+    if scan.items.is_empty() { 0 } else { scan.items[scan.items.len() - 1].indent }
+}
 
 priv fn MarkdownScan.enter_line(mut scan: MarkdownScan, raw: str) -> str {
-    let (depth, start) = scan.read_quote_prefix(raw)
+    let (depth, start, kept) = scan.read_quote_prefix(raw)
     if depth != scan.quote {
         scan.quote = depth
-        scan.items.clear()
+        while !scan.items.is_empty() && scan.items[scan.items.len() - 1].quote > depth {
+            scan.items.truncate(scan.items.len() - 1)
+        }
         scan.paragraph = .None
         scan.table = false
         if scan.fence is .Some(fence) && depth < fence.quote { scan.fence = .None }
         if !scan.html_end.is_empty() && depth < scan.html_quote { scan.html_end = "" }
     }
-    let rest = raw[start..].clone()
+    let rest = if kept > 0 {
+        let padded = " ".repeat(kept)
+        padded.push(raw[start..])
+        padded
+    } else {
+        raw[start..].clone()
+    }
     let indent = run_length(rest, ' ')
     if indent == rest.len() { return "" }
     while !scan.items.is_empty() && indent < scan.item() { scan.items.truncate(scan.items.len() - 1) }
@@ -158,28 +169,30 @@ priv fn MarkdownScan.enter_line(mut scan: MarkdownScan, raw: str) -> str {
     let text = rest[indent..].clone().trim_end()
     let marker = if scan.fence is .None { item_marker(text) } else { 0 }
     if marker == 0 { return text }
-    scan.items.push(indent + marker)
+    scan.items.push(ListItem { indent: indent + marker, quote: scan.quote })
     text[marker..].clone()
 }
 
-priv fn MarkdownScan.read_quote_prefix(scan: MarkdownScan, raw: str) -> (u64, u64) {
+priv fn MarkdownScan.read_quote_prefix(scan: MarkdownScan, raw: str) -> (u64, u64, u64) {
     if scan.fence is .Some(fence) { return quote_prefix(raw, fence.quote) }
     if !scan.html_end.is_empty() { return quote_prefix(raw, scan.html_quote) }
     quote_prefix(raw, 64)
 }
 
-priv fn quote_prefix(raw: str, limit: u64) -> (u64, u64) {
+priv fn quote_prefix(raw: str, limit: u64) -> (u64, u64, u64) {
     let at: u64 = 0
     let depth: u64 = 0
+    let kept: u64 = 0
     while depth < limit && at < raw.len() {
         let spaces = std.num.min(raw.skip_bytes(at) { byte => byte == ' ' } - at, 3)
         let mark = at + spaces
         if mark >= raw.len() || raw.byte(mark) != '>' { break }
+        if depth == 0 { kept = spaces }
         at = mark + 1
         if at < raw.len() && is_blank(raw.byte(at)) { at += 1 }
         depth += 1
     }
-    (depth, at)
+    (depth, at, kept)
 }
 
 priv fn item_marker(text: str) -> u64 {
@@ -259,6 +272,27 @@ priv fn is_delimiter_cell(cell: str) -> bool {
 
 priv fn is_blank(byte: u8) -> bool { byte == ' ' || byte == '\t' }
 
+priv fn atx_level(text: str) -> u64 {
+    let level = run_length(text, '#')
+    if level >= 1 && level <= 6 && level < text.len() && is_blank(text.byte(level)) { level } else { 0 }
+}
+
+priv fn is_rule(text: str) -> bool {
+    if text.is_empty() { return false }
+    let marker = text.byte(0)
+    if marker != '-' && marker != '*' && marker != '_' { return false }
+    let count: u64 = 0
+    for at in 0..text.len() {
+        let byte = text.byte(at)
+        if byte == marker { count += 1 } else if !is_blank(byte) { return false }
+    }
+    count >= 3
+}
+
+priv fn interrupts_table(scan: MarkdownScan, text: str) -> bool {
+    !scan.items.is_empty() || atx_level(text) > 0 || is_rule(text)
+}
+
 priv fn title_of(text: str) -> str {
     let title = text.trim()
     let end = title.rskip_bytes(title.len()) { byte => byte == '#' }
@@ -296,22 +330,18 @@ priv fn clean_range(text: str, from: u64, to: u64) -> str {
                 out.push(text[at..next])
                 at = next
             }
-        } else if byte == '*' || byte == '~' {
+        } else if byte == '*' || byte == '_' || byte == '~' {
             let width = run_length(text[at..to], byte)
-            let before = if at > from { text.byte(at - 1) } else { 0 }
-            let after = if at + width < to { text.byte(at + width) } else { 0 }
-            let before_blank = at == from || is_blank(before)
-            let after_blank = at + width == to || is_blank(after)
-            if width == 1 && byte == '~' || before_blank && after_blank {
+            let close: Option<u64> = if mark_can_open(text, at, at + width, from, to, byte, width) {
+                find_mark_close(text, at + width, to, from, byte, width)
+            } else { .None }
+            if close is .Some(end) {
+                out.push(clean_range(text, at + width, end))
+                at = end + width
+            } else {
                 out.push(text[at..at + width])
+                at += width
             }
-            at += width
-        } else if byte == '_' {
-            let width = run_length(text[at..to], '_')
-            let before = if at > from { text.byte(at - 1) } else { 0 }
-            let after = if at + width < to { text.byte(at + width) } else { 0 }
-            if is_word_byte(before) && is_word_byte(after) { out.push(text[at..at + width]) }
-            at += width
         } else {
             let next = std.text.next_grapheme(text, at)
             out.push(text[at..next])
@@ -336,9 +366,67 @@ priv fn find_ticks(text: str, from: u64, to: u64, width: u64) -> Option<u64> {
 priv fn link_end(text: str, open: u64, to: u64) -> Option<(u64, u64)> {
     let close = std.text.find_byte_in(text, open + 1, to, ']')
     if close >= to || close + 1 >= to || text.byte(close + 1) != '(' { return .None }
-    let end = std.text.find_byte_in(text, close + 2, to, ')')
-    if end >= to { return .None }
-    .Some((close, end + 1))
+    let end = link_destination_end(text, close + 2, to) ?? return .None
+    .Some((close, end))
+}
+
+priv fn link_destination_end(text: str, from: u64, to: u64) -> Option<u64> {
+    let at = from
+    let depth: u64 = 0
+    while at < to {
+        let byte = text.byte(at)
+        if byte == '\\' && at + 1 < to {
+            at = std.text.next_grapheme(text, at + 1)
+        } else if byte == '(' {
+            depth += 1
+            at += 1
+        } else if byte == ')' {
+            if depth == 0 { return .Some(at + 1) }
+            depth -= 1
+            at += 1
+        } else {
+            at = std.text.next_grapheme(text, at)
+        }
+    }
+    .None
+}
+
+priv fn mark_can_open(text: str, at: u64, after: u64, from: u64, to: u64, marker: u8, width: u64) -> bool {
+    if marker == '~' && width < 2 { return false }
+    if after >= to || is_blank(text.byte(after)) { return false }
+    if marker == '_' && at > from && is_word_byte(text.byte(at - 1)) && is_word_byte(text.byte(after)) { return false }
+    true
+}
+
+priv fn mark_can_close(text: str, at: u64, end: u64, from: u64, to: u64, marker: u8, width: u64) -> bool {
+    if marker == '~' && width < 2 { return false }
+    if at == from || is_blank(text.byte(at - 1)) { return false }
+    if marker == '_' && is_word_byte(text.byte(at - 1)) && end < to && is_word_byte(text.byte(end)) { return false }
+    true
+}
+
+priv fn find_mark_close(text: str, from: u64, to: u64, start: u64, marker: u8, width: u64) -> Option<u64> {
+    let at = from
+    while at < to {
+        let byte = text.byte(at)
+        if byte == '\\' && at + 1 < to {
+            at = std.text.next_grapheme(text, at + 1)
+        } else if byte == '`' {
+            let ticks = run_length(text[at..to], '`')
+            if find_ticks(text, at + ticks, to, ticks) is .Some(end) {
+                at = end + ticks
+            } else {
+                at += ticks
+            }
+        } else if byte == marker {
+            let run = run_length(text[at..to], marker)
+            if run == width && mark_can_close(text, at, at + run, start, to, marker, width) { return .Some(at) }
+            at += run
+        } else {
+            at = std.text.next_grapheme(text, at)
+        }
+    }
+    .None
 }
 
 priv fn is_word_byte(byte: u8) -> bool { std.text.is_ascii_alnum(byte) || byte >= 128 }
