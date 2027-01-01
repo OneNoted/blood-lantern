@@ -221,6 +221,22 @@ test "a byte order mark is not part of the Markdown text" {
     assert rows(front, "heading:note")? == "" && rows(front, "section:lamps blue")? == "3"
 }
 
+test "a table stays a table and a rule after it is not a heading" {
+    let text = """
+        ## Lamps
+
+        | part | count |
+        |------|-------|
+        | lamp | 2     |
+        ---
+
+        The lamp is green.
+        """
+    assert outline([("table.md", text.clone())])? == "1-8 heading Lamps"
+    let index = index_of([("table.md", text.clone())])?
+    assert rows(index, "section:lamps green")? == "3" && rows(index, "kind:heading")? == "0"
+}
+
 test "lists, front matter and comments end where Markdown ends them" {
     let text = """
         ---
