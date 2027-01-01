@@ -89,7 +89,8 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
 
 priv fn Index.open_section(mut index: Index, mut scan: MarkdownScan, level: u64, title: str, rows: Span) {
     let line = index.lines[rows.start]
-    let name = title[..title.floor_char_boundary(std.num.min(title.len(), NAME_BYTES))].clone()
+    let clean = clean_title(title)
+    let name = clean[..clean.floor_char_boundary(std.num.min(clean.len(), NAME_BYTES))].clone()
     index.end_sections(mut scan, level, line.number - 1)
     if !name.is_empty() {
         let owner = scan.current
@@ -214,6 +215,81 @@ priv fn title_of(text: str) -> str {
     if end == 0 { return "" }
     if end < title.len() && is_blank(title.byte(end - 1)) { title[0..end].clone().trim_end() } else { title }
 }
+
+priv fn clean_title(title: str) -> str { clean_range(title, 0, title.len()) }
+
+priv fn clean_range(text: str, from: u64, to: u64) -> str {
+    let out = ""
+    let at = from
+    while at < to {
+        let byte = text.byte(at)
+        if byte == '\\' && at + 1 < to {
+            let next = std.text.next_grapheme(text, at + 1)
+            out.push(text[at + 1..next])
+            at = next
+        } else if byte == '`' {
+            let width = run_length(text[at..to], '`')
+            if find_ticks(text, at + width, to, width) is .Some(end) {
+                out.push(text[at + width..end])
+                at = end + width
+            } else {
+                out.push(text[at..at + width])
+                at += width
+            }
+        } else if byte == '[' || byte == '!' && at + 1 < to && text.byte(at + 1) == '[' {
+            let open = if byte == '!' { at + 1 } else { at }
+            if link_end(text, open, to) is .Some((label_end, end)) {
+                out.push(clean_range(text, open + 1, label_end))
+                at = end
+            } else {
+                let next = std.text.next_grapheme(text, at)
+                out.push(text[at..next])
+                at = next
+            }
+        } else if byte == '*' || byte == '~' {
+            let width = run_length(text[at..to], byte)
+            let before = if at > from { text.byte(at - 1) } else { 0 }
+            let after = if at + width < to { text.byte(at + width) } else { 0 }
+            if width == 1 && byte == '~' || is_blank(before) && is_blank(after) {
+                out.push(text[at..at + width])
+            }
+            at += width
+        } else if byte == '_' {
+            let width = run_length(text[at..to], '_')
+            let before = if at > from { text.byte(at - 1) } else { 0 }
+            let after = if at + width < to { text.byte(at + width) } else { 0 }
+            if is_word_byte(before) && is_word_byte(after) { out.push(text[at..at + width]) }
+            at += width
+        } else {
+            let next = std.text.next_grapheme(text, at)
+            out.push(text[at..next])
+            at = next
+        }
+    }
+    out
+}
+
+priv fn find_ticks(text: str, from: u64, to: u64, width: u64) -> Option<u64> {
+    let at = from
+    while at < to {
+        let tick = std.text.find_byte_in(text, at, to, '`')
+        if tick >= to { return .None }
+        let run = run_length(text[tick..to], '`')
+        if run == width { return .Some(tick) }
+        at = tick + run
+    }
+    .None
+}
+
+priv fn link_end(text: str, open: u64, to: u64) -> Option<(u64, u64)> {
+    let close = std.text.find_byte_in(text, open + 1, to, ']')
+    if close >= to || close + 1 >= to || text.byte(close + 1) != '(' { return .None }
+    let end = std.text.find_byte_in(text, close + 2, to, ')')
+    if end >= to { return .None }
+    .Some((close, end + 1))
+}
+
+priv fn is_word_byte(byte: u8) -> bool { std.text.is_ascii_alnum(byte) || byte >= 128 }
 
 priv const UNRELEASED: str = "unreleased"
 
