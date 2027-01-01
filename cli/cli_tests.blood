@@ -66,6 +66,7 @@ test "folders are read whole, and what is no text stays out" {
         write_yard()?
         write("yard/.hidden.txt", "lamp")?
         write("yard/photo.png", "lamp\0")?
+        write_bytes("yard/utf16.txt", [0xff, 0xfe, 0x6c, 0, 0x61, 0, 0x6d, 0])?
         write("yard/wide.js", "lamp ${"x".repeat(70_000)}")?
         let listed = lantern(["count", "lamp", "yard"])?
         write("yard/.gitignore", "wide.js\nsrc/\n")?
