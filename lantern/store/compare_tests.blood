@@ -64,4 +64,12 @@ test "a refresh reads only what changed" {
     assert failure(try refresh(old.clone(), Edits { incoming: incoming.clone(), drop: ["d"], unreadable: [], prune: false })).contains("stored and dropped")
     assert failure(try refresh(old.clone(), Edits { incoming: [], drop: ["x"], unreadable: [], prune: false })) == "no source is called x"
     assert Snapshot.encode(kept.entries, PACK_TARGET)? == Snapshot.encode(entries_of([("a", "one"), ("b", "TWO"), ("c", "three"), ("d", "four")])?, PACK_TARGET)?
+    let old_path = entries_of([("./a", "one"), ("b", "two")])?
+    let normalized = refresh(old_path, Edits { incoming: [Source { path: "a", text: "one" }], drop: [], unreadable: [], prune: false })?
+    assert [normalized.added, normalized.replaced, normalized.dropped, normalized.reused] == [0, 0, 0, 2]
+    assert [entry.source.path.clone() for entry in normalized.entries] == ["a", "b"]
+    let both = entries_of([("./a", "old"), ("a", "new")])?
+    let deduplicated = refresh(both, Edits { incoming: [], drop: [], unreadable: [], prune: false })?
+    assert deduplicated.dropped == 1 && deduplicated.reused == 1
+    assert [entry.source.path.clone() for entry in deduplicated.entries] == ["a"] && deduplicated.entries[0].source.text == "new"
 }

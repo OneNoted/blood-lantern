@@ -29,6 +29,14 @@ priv fn write_bytes(path: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys
     std.sys.Fs.write(path, bytes.to_vec())?
 }
 
+priv fn write_old_snapshot(path: str, files: [(str, str)]) needs { std.sys.Fs } fails { lantern.Error, std.sys.IoError } {
+    let entries: Vec<lantern.Entry> = []
+    for (source_path, text) in files {
+        entries.push(lantern.Entry.encode(lantern.Source { path: source_path.clone(), text: text.clone() })?)
+    }
+    std.sys.Fs.write(path, lantern.Snapshot.encode(entries, lantern.PACK_TARGET)?)?
+}
+
 priv fn write_yard() needs { std.sys.Fs } fails { std.sys.IoError } {
     write("yard/handbook.md", "# Yard\n\n## Lamps\nThe blue lamp marks the east loop.\n")?
     write("yard/logs/monday.txt", "The lamp was cleaned.\nThe door stuck.\n")?
@@ -192,6 +200,27 @@ test "an update keeps what did not change" {
 
             """
         assert lantern(["update", "yard.lnt", "--drop", "handbook.md"])?.err == "lantern: no source is called handbook.md\n"
+    }
+}
+
+test "an update matches old paths by their normalized form" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        write("a/1.txt", "lamp a")?
+        write("b/2.txt", "lamp b")?
+        write_old_snapshot("old.lnt", [("./a/1.txt", "lamp a"), ("b/2.txt", "lamp b")])?
+        let updated = lantern(["update", "old.lnt", "a", "b"])?
+        assert updated.out == "0 added, 0 replaced, 0 dropped, 2 kept\n"
+        let found = lantern(["search", "lamp", "-i", "old.lnt"])?
+        assert found.out.contains("a/1.txt:1:1") && found.out.contains("b/2.txt:1:1") && !found.out.contains("./a")
+        write("c/3.txt", "lamp keep")?
+        write_old_snapshot("both.lnt", [
+            ("./a/1.txt", "lamp old"), ("./c/3.txt", "lamp drop"), ("a/1.txt", "lamp a"), ("b/2.txt", "lamp b"), ("c/3.txt", "lamp keep"),
+        ])?
+        let pruned = lantern(["update", "both.lnt", "a", "b"])?
+        assert pruned.out == "0 added, 0 replaced, 2 dropped, 3 kept\n"
+        let kept = lantern(["search", "lamp", "-i", "both.lnt"])?
+        assert kept.out.contains("a/1.txt:1:1") && kept.out.contains("c/3.txt:1:1") && kept.out.contains("[lamp] keep")
+        assert !kept.out.contains("./") && !kept.out.contains("old") && !kept.out.contains("drop")
     }
 }
 
