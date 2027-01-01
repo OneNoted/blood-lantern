@@ -87,7 +87,7 @@ priv fn read_clause(field: Field, value: str, at: u64) -> Clause fails { Error }
     match field {
         .Text => .Text(read_phrase(value, at)?),
         .Prefix => .Text(read_prefix(value, at)?),
-        .Path => .Path(value.clone()),
+        .Path => .Path(normalize_nfc(value)),
         .Project => .Project(read_project(value) ?? fail refuse(at, "expected one top-level directory name")),
         .Ext => .Extension(read_extension(value) ?? fail refuse(at, "expected a single extension")),
         .Line => read_lines(value, at)?,
@@ -101,8 +101,8 @@ priv fn read_clause(field: Field, value: str, at: u64) -> Clause fails { Error }
             "private" => .Access(false),
             _ => fail refuse(at, "expected public or private"),
         },
-        .Heading => .Heading(std.text.lower(value)),
-        .Section => .Section(std.text.lower(value)),
+        .Heading => .Heading(lower_nfc(value)),
+        .Section => .Section(lower_nfc(value)),
         .Version => .Version(read_version(value) ?? fail refuse(at, "expected a semantic version or Unreleased")),
     }
 }

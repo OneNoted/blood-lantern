@@ -6,7 +6,7 @@ pub fn split_words(text: str) -> Vec<Word> {
     let words: Vec<Word> = []
     let at: u64 = 0
     while next_word(text, mut at) is .Some(span) {
-        words.push(Word { key: std.text.lower(text[span.start..span.end]), span })
+        words.push(Word { key: word_key(text[span.start..span.end]), span })
     }
     words
 }

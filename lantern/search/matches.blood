@@ -93,7 +93,7 @@ fn Index.filter_rows(index: Index, clause: Clause) -> std.BitSet {
 
 priv fn accepts_path(path: str, clause: Clause) -> bool {
     match clause {
-        .Path(part) => path.contains(part),
+        .Path(part) => normalize_nfc(path).contains(part),
         .Project(name) => project_of(path) == name,
         .Extension(suffix) => std.text.lower(path).ends_with(".$suffix"),
         _ => true,
@@ -123,7 +123,7 @@ priv fn Index.accepts_line(index: Index, line: Line, clause: Clause) -> bool {
 }
 
 priv fn Scope.is_section_with(scope: Scope, text: str) -> bool {
-    scope.detail is .Section { .. } && std.text.lower(scope.name).contains(text)
+    scope.detail is .Section { .. } && lower_nfc(scope.name).contains(text)
 }
 
 pub fn project_of(path: str) -> str {

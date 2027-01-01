@@ -25,6 +25,11 @@ test "quotes keep operators, colons and capitals of paths" {
     assert Query.parse("\"NEAR\" before")?.clauses.len() == 2
 }
 
+test "paths and headings read the query in NFC" {
+    let query = Query.parse("path:re\u{301}sume\u{301} section:Cafe\u{301} heading:cafe\u{301}")?
+    assert [placed.clause.show() for placed in query.clauses] == ["path=\"résumé\"", "section=\"café\"", "heading=\"café\""]
+}
+
 test "a refused query names the byte that is wrong" {
     let places: Vec<(str, u64)> = [
         ("", 1), ("雪 AND", 8), ("x )", 3), ("x AND )", 7), ("x OR \"y", 6), ("\"a\\n\"", 3), ("雪 NEAR/Z b", 10), ("version:1.9", 9),

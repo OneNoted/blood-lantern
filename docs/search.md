@@ -24,7 +24,7 @@ Lantern looks at one line at a time. A result is a line, with its path, line, co
 | `lamp BEFORE/0 door` | `door` right after `lamp` |
 | `*` | Every line that has a word |
 
-A word is a run of letters and digits in any script. Everything else ends it, so `signal_box` and `don't` are two words and `parseInt` is one. Chinese and Japanese are written without spaces, so there a whole run of characters is one word. Capitals are ignored in every alphabet, accents are not. `lantern terms` shows how a text is cut:
+A word is a run of letters and digits in any script. Everything else ends it, so `signal_box` and `don't` are two words and `parseInt` is one. Chinese and Japanese are written without spaces, so there a whole run of characters is one word. Capitals are ignored in every alphabet, accents are not. The two Unicode spellings of an accented letter, composed (NFC) and with a combining mark (NFD), are the same word, and `path:`, `section:` and `heading:` match both spellings too. `lantern terms` shows how a text is cut:
 
 ```
 $ lantern terms 'Signal_box 14'

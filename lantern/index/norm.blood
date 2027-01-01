@@ -1,0 +1,73 @@
+namespace lantern
+
+priv fn normalize_nfc(text: str) -> str {
+    if std.text.is_ascii(text) { return text.clone() }
+    let ordered: Vec<u32> = []
+    for (_, c) in text.char_indices() {
+        let cp: u32 = c
+        decompose_ordered(mut ordered, cp)
+    }
+    let out: Vec<u32> = []
+    let starter: Option<u64> = .None
+    let last: u8 = 0
+    for cp in ordered {
+        let cc = std.text.combining_class(std.text.Char(cp))
+        if starter is .Some(at) && (last == 0 || last < cc) {
+            let joined = std.text.compose(std.text.Char(out[at]), std.text.Char(cp))
+            if joined is .Some(whole) {
+                let composite: u32 = whole
+                out[at] = composite
+                continue
+            }
+        }
+        out.push(cp)
+        let at = out.len() - 1
+        if cc == 0 {
+            starter = .Some(at)
+            last = 0
+        } else {
+            last = cc
+        }
+    }
+    let result = ""
+    for cp in out { result.push_scalar(cp) }
+    result
+}
+
+priv fn decompose_ordered(mut out: Vec<u32>, cp: u32) {
+    match std.text.decompose(std.text.Char(cp)) {
+        .Some(.Single(one)) => {
+            let value: u32 = one
+            decompose_ordered(mut out, value)
+        },
+        .Some(.Pair(first, second)) => {
+            let a: u32 = first
+            let b: u32 = second
+            decompose_ordered(mut out, a)
+            decompose_ordered(mut out, b)
+        },
+        .None => {
+            let cc = std.text.combining_class(std.text.Char(cp))
+            out.push(cp)
+            if cc == 0 { return }
+            let at = out.len() - 1
+            let pos = at
+            while pos > 0 {
+                let previous = out[pos - 1]
+                let previous_cc = std.text.combining_class(std.text.Char(previous))
+                if previous_cc == 0 || previous_cc <= cc { break }
+                out.swap(pos - 1, pos)
+                pos -= 1
+            }
+        },
+    }
+}
+
+priv fn lower_nfc(text: str) -> str {
+    if std.text.is_ascii(text) { return std.text.lower(text) }
+    normalize_nfc(std.text.lower(normalize_nfc(text)))
+}
+
+priv fn word_key(text: str) -> str {
+    lower_nfc(text)
+}
