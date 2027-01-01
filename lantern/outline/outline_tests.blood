@@ -210,6 +210,17 @@ test "lists, comments and indented code are not headings" {
     assert rows(index, "kind:code")? == "0" && rows(index, "kind:fn hiding")? == "3" && rows(index, "section:fix")? == "1 2"
 }
 
+test "a byte order mark is not part of the Markdown text" {
+    let bom = "\u{feff}"
+    let index = index_of([("bom.md", "$bom# Lamps\nblue lamp\n")])?
+    assert index.sources[0].text.starts_with(bom)
+    assert outline([("bom.md", "$bom# Lamps\nblue lamp\n")])? == "1-2 heading Lamps"
+    assert rows(index, "section:lamps blue")? == "1"
+    let front = index_of([("front.md", "${bom}---\ntitle: x\n# note\n---\n\n# Lamps\nblue lamp\n")])?
+    assert outline([("front.md", "${bom}---\ntitle: x\n# note\n---\n\n# Lamps\nblue lamp\n")])? == "6-7 heading Lamps"
+    assert rows(front, "heading:note")? == "" && rows(front, "section:lamps blue")? == "3"
+}
+
 test "lists, front matter and comments end where Markdown ends them" {
     let text = """
         ---

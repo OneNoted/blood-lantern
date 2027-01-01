@@ -15,14 +15,22 @@ fn Index.read_sections(mut index: Index, file: u64) {
     let scan = MarkdownScan {}
     let source = index.sources[file].text.clone()
     let lines = index.lines_of(file)
+    let bom = bom_length(source)
     for FileLine { at, row } in lines.view_of()[front_matter(source, lines)..] {
-        index.read_markdown_line(mut scan, source[at.origin..at.origin + at.size], row)
+        let origin = at.origin + if at.number == 1 { bom } else { 0 }
+        index.read_markdown_line(mut scan, source[origin..at.origin + at.size], row)
     }
     if !lines.is_empty() { index.end_sections(mut scan, 0, lines[lines.len() - 1].at.number) }
 }
 
+priv fn bom_length(text: str) -> u64 {
+    if text.starts_with("\u{feff}") { 3 } else { 0 }
+}
+
 priv fn front_matter(source: str, lines: [FileLine]) -> u64 {
-    if lines.is_empty() || source[..lines[0].at.size] != "---" { return 0 }
+    if lines.is_empty() { return 0 }
+    let first = source[..lines[0].at.size]
+    if first[bom_length(first)..] != "---" { return 0 }
     for i in 1..lines.len() {
         let at = lines[i].at
         if at.size == 3 && std.text.matches_at(source, at.origin, "---") { return i + 1 }
