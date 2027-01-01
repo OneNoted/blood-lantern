@@ -66,7 +66,7 @@ fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>) -> 
         let _ = lantern.measure_source(path, "")?
         let bytes = std.bytes.Bytes.new()
         while bytes.len() <= lantern.FILE_BYTES && std.sys.Stdio.read_in(mut bytes)? > 0 {}
-        sources.push(lantern.Source.from_bytes(path, bytes.into_vec())?)
+        sources.push(lantern.Source.from_bytes(std.path.normalize(path), bytes.into_vec())?)
     }
     sources
 }
@@ -90,7 +90,7 @@ fn read_paths(paths: [str], naming: Naming) -> Vec<lantern.Source> needs { std.s
         if is_folder(path)? {
             sources.append_move(read_folder(path, if paths.len() == 1 { naming } else { .AsGiven })?)
         } else {
-            sources.push(lantern.Source.from_bytes(path, read_file(path, lantern.FILE_BYTES)?)?)
+            sources.push(lantern.Source.from_bytes(std.path.normalize(path), read_file(path, lantern.FILE_BYTES)?)?)
         }
     }
     sources
@@ -107,7 +107,11 @@ priv fn read_folder(root: str, naming: Naming) -> Vec<lantern.Source> needs { st
     while walk.next() is .Some(entry) {
         if !(entry.kind is .File) { continue }
         let from = entry.path.to_str_lossy()
-        let path = if naming is .FromFolder || root == "." { entry.rel.to_str_lossy() } else { from.clone() }
+        let path = if naming is .FromFolder || root == "." {
+            entry.rel.to_str_lossy()
+        } else {
+            std.path.normalize(from.clone())
+        }
         try {
             let source = lantern.Source.from_bytes(path, read_file(from, lantern.FILE_BYTES)?)?
             let _ = lantern.measure_source(source.path, source.text)?
