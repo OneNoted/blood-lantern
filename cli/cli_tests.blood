@@ -126,6 +126,20 @@ test "an update keeps what did not change" {
     }
 }
 
+test "a folder has one stored path however it is spelled" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        write("a/1.txt", "lamp a")?
+        write("b/2.txt", "lamp b")?
+        assert lantern(["build", "ab.lnt", "a", "b"])?.code == 0
+        let first = std.sys.Fs.read("ab.lnt")?
+        assert lantern(["update", "ab.lnt", "./a", "./b"])?.out == "0 added, 0 replaced, 0 dropped, 2 kept\n"
+        assert std.sys.Fs.read("ab.lnt")? == first
+        assert lantern(["search", "lamp", "-i", "ab.lnt"])?.out == "a/1.txt:1:1  269  [lamp] a\nb/2.txt:1:1  269  [lamp] b\n"
+        assert lantern(["search", "lamp", "a", "./a"])?.err == "lantern: a/1.txt is there twice\n"
+        assert lantern(["search", "lamp", "./a/1.txt"])?.out == "a/1.txt:1:1  424  [lamp] a\n"
+    }
+}
+
 test "a folder or an extension that is not there is refused before anything is written" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
         write_yard()?
