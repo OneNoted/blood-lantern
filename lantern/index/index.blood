@@ -36,6 +36,10 @@ fn Index.add(mut index: Index, move source: Source, size: Totals) fails { Error 
 }
 
 fn Index.add_words(mut index: Index, move source: Source, size: Totals) fails { Error } {
+    index.add_words_with(move source, size, false)?
+}
+
+fn Index.add_words_with(mut index: Index, move source: Source, size: Totals, legacy: bool) fails { Error } {
     let totals = index.totals.plus(size)
     totals.check("one index", PACK_LIMIT)?
     if index.find_source(source.path) is .Some(_) { fail .Repeated(source.path) }
@@ -43,7 +47,7 @@ fn Index.add_words(mut index: Index, move source: Source, size: Totals) fails { 
     let file = index.sources.len()
     let cursor = TextCursor {}
     while next_line(source.text, mut cursor) is .Some(line) {
-        let words = split_words(source.text[line.origin..line.origin + line.size])
+        let words = split_words_with(source.text[line.origin..line.origin + line.size], legacy)
         if words.is_empty() { continue }
         let row = index.lines.len()
         index.lines.push(Line { file, number: line.number, origin: line.origin, size: line.size, words: words.len() })
