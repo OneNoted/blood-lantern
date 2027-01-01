@@ -100,11 +100,32 @@ test "files that are not UTF-8 are counted and dropped from a snapshot" {
     }
 }
 
+test "symbolic links in folders are skipped unless --follow is given" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        write("real/law.txt", "lamp\n")?
+        std.sys.Fs.make_dir_all("links")?
+        std.sys.Fs.symlink("../real/law.txt", "links/law.txt")?
+        std.sys.Fs.symlink("../real", "links/dir")?
+        std.sys.Fs.symlink("..", "links/back")?
+        let plain = lantern(["search", "lamp", "links"])?
+        assert plain.code == 1 && plain.out == "" && plain.err == "no line matches\n"
+        let found = lantern(["search", "lamp", "links", "--follow"])?
+        assert found.code == 0 && found.out.contains("links/dir/law.txt:1:1") && found.out.contains("links/law.txt:1:1")
+        assert lantern(["count", "lamp", "links", "--follow"])?.out == "2\n"
+        assert lantern(["build", "links.lnt", "links", "--follow"])?.code == 0
+        let saved = lantern(["search", "lamp", "-i", "links.lnt"])?
+        assert saved.out.contains("dir/law.txt:1:1") && saved.out.contains("law.txt:1:1")
+        assert lantern(["update", "links.lnt", "links", "--follow"])?.out == "0 added, 0 replaced, 0 dropped, 2 kept\n"
+        assert lantern(["export", "links.html", "links", "--follow"])?.code == 0
+        assert std.sys.Fs.read_text("links.html")?.contains("lamp")
+    }
+}
+
 test "a folder stops when it passes the search limit while it is read" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
         for i in 0..8_193 { write("many/$i.txt", "lamp")? }
         let message = try {
-            let _ = read_paths(["many"], .FromFolder, "a search")?
+            let _ = read_paths(["many"], .FromFolder, "a search", false)?
             ""
         } catch {
             lantern.Error.TooLarge(reason) => reason.clone(),

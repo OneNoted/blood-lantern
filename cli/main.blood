@@ -20,6 +20,8 @@ struct Input {
     index: Option<str>
     @cli.Command(positional: true, value_name: "PATH", help: "Files and folders to read (default: the current folder)")
     paths: Vec<str>
+    @cli.Command(help: "Follow symbolic links in folders")
+    follow: bool
 }
 
 @derive(cli.Command, Copy)
@@ -122,6 +124,8 @@ enum Command {
         snapshot: str
         @cli.Command(positional: true, value_name: "PATH", help: "Files to add or replace. One folder is read as build reads it")
         paths: Vec<str>
+        @cli.Command(help: "Follow symbolic links in folders")
+        follow: bool
         @cli.Command(value_name: "PATH", help: "Remove this source")
         drop: Vec<str>
         @cli.Command(value_name: "PATH", help: "Store standard input under this path")
