@@ -156,7 +156,7 @@ priv fn MarkdownScan.enter_line(mut scan: MarkdownScan, raw: str) -> str {
         if scan.fence is .Some(fence) && depth < fence.quote { scan.fence = .None }
         if !scan.html_end.is_empty() && depth < scan.html_quote { scan.html_end = "" }
     }
-    let rest = if kept > 0 && !scan.items.is_empty() {
+    let rest = if kept > 0 && scan.items.any({ item => item.quote < depth }) {
         let padded = " ".repeat(kept)
         padded.push(raw[start..])
         padded
@@ -380,6 +380,9 @@ priv fn balanced_end(text: str, from: u64, to: u64, opening: u8, closing: u8) ->
         let byte = text.byte(at)
         if byte == '\\' && at + 1 < to {
             at = std.text.next_grapheme(text, at + 1)
+        } else if byte == '`' && opening == '[' {
+            let ticks = run_length(text[at..to], '`')
+            at = (find_ticks(text, at + ticks, to, ticks) ?? at) + ticks
         } else if byte == opening {
             depth += 1
             at += 1
