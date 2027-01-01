@@ -26,6 +26,13 @@ test "a soft hyphen inside a word is skipped and leading or trailing ones are no
     assert split_words("\u{ad}").is_empty()
 }
 
+test "runs of combining marks are ordered once" {
+    let text = "a${"\u{315}".repeat(16_000)}${"\u{300}".repeat(16_000)}"
+    let words = split_words(text)
+    let expected = "à${"\u{300}".repeat(15_999)}${"\u{315}".repeat(16_000)}"
+    assert words.len() == 1 && words[0].key == expected
+}
+
 test "lines without words are counted but not indexed" {
     let index = index_of([("one", "\r\nRAIL rail\r\n! \nrail hit\n"), ("two", "last rail")])?
     assert index.totals == Totals { files: 2, bytes: 34, lines: 3, words: 6 }

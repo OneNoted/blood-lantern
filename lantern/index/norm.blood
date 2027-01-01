@@ -4,12 +4,13 @@ priv fn normalize_nfc(text: str) -> str { normalize_nfc_of(text, false) }
 
 priv fn normalize_nfc_of(text: str, drop_soft_hyphen: bool) -> str {
     if std.text.is_ascii(text) { return text.clone() }
-    let ordered: Vec<u32> = []
+    let decomposed: Vec<u32> = []
     for (_, c) in text.char_indices() {
         let cp: u32 = c
         if drop_soft_hyphen && cp == 0xad { continue }
-        decompose_ordered(mut ordered, cp)
+        decompose_into(mut decomposed, cp)
     }
+    let ordered = canonical_order(decomposed)
     let out: Vec<u32> = []
     let starter: Option<u64> = .None
     let last: u8 = 0
@@ -37,33 +38,43 @@ priv fn normalize_nfc_of(text: str, drop_soft_hyphen: bool) -> str {
     result
 }
 
-priv fn decompose_ordered(mut out: Vec<u32>, cp: u32) {
+priv fn decompose_into(mut out: Vec<u32>, cp: u32) {
     match std.text.decompose(std.text.Char(cp)) {
         .Some(.Single(one)) => {
             let value: u32 = one
-            decompose_ordered(mut out, value)
+            decompose_into(mut out, value)
         },
         .Some(.Pair(first, second)) => {
             let a: u32 = first
             let b: u32 = second
-            decompose_ordered(mut out, a)
-            decompose_ordered(mut out, b)
+            decompose_into(mut out, a)
+            decompose_into(mut out, b)
         },
-        .None => {
-            let cc = std.text.combining_class(std.text.Char(cp))
-            out.push(cp)
-            if cc == 0 { return }
-            let at = out.len() - 1
-            let pos = at
-            while pos > 0 {
-                let previous = out[pos - 1]
-                let previous_cc = std.text.combining_class(std.text.Char(previous))
-                if previous_cc == 0 || previous_cc <= cc { break }
-                out.swap(pos - 1, pos)
-                pos -= 1
-            }
-        },
+        .None => out.push(cp),
     }
+}
+
+priv fn canonical_order(decomposed: [u32]) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let marks: Vec<u32> = []
+    for cp in decomposed {
+        if std.text.combining_class(std.text.Char(cp)) == 0 {
+            append_marks(mut out, mut marks)
+            out.push(cp)
+        } else {
+            marks.push(cp)
+        }
+    }
+    append_marks(mut out, mut marks)
+    out
+}
+
+priv fn append_marks(mut out: Vec<u32>, mut marks: Vec<u32>) {
+    if marks.len() > 1 {
+        marks.sort_by { a, b => std.text.combining_class(std.text.Char(a)).cmp(std.text.combining_class(std.text.Char(b))) }
+    }
+    for cp in marks { out.push(cp) }
+    marks.clear()
 }
 
 priv fn lower_nfc(text: str) -> str { lower_nfc_of(text, false) }
