@@ -100,6 +100,21 @@ test "files that are not UTF-8 are counted and dropped from a snapshot" {
     }
 }
 
+test "a folder stops when it passes the search limit while it is read" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        for i in 0..8_193 { write("many/$i.txt", "lamp")? }
+        let message = try {
+            let _ = read_paths(["many"], .FromFolder, "a search")?
+            ""
+        } catch {
+            lantern.Error.TooLarge(reason) => reason.clone(),
+            std.sys.IoError { .. } => "an IO error",
+            error => error.message(),
+        }
+        assert message.starts_with("a search holds at most 8192 files")
+    }
+}
+
 test "a snapshot answers without its files" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
         write_yard()?
