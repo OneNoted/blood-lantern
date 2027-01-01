@@ -110,7 +110,7 @@ priv fn Index.read_markdown_line(mut index: Index, mut scan: MarkdownScan, raw: 
 
 priv fn Index.open_section(mut index: Index, mut scan: MarkdownScan, level: u64, title: str, rows: Span) {
     let line = index.lines[rows.start]
-    let clean = clean_title(title)
+    let clean = clean_title(title[..title.floor_char_boundary(std.num.min(title.len(), 4 * NAME_BYTES))])
     let name = clean[..clean.floor_char_boundary(std.num.min(clean.len(), NAME_BYTES))].clone()
     index.end_sections(mut scan, level, line.number - 1)
     if !name.is_empty() {
