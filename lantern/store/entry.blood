@@ -10,6 +10,17 @@ pub fn Entry.encode(move source: Source) -> Entry fails { Error } {
     let index = Index {}
     let size = measure_source(source.path, source.text)?
     index.add_words(move source, size)?
+    finish_entry(move index)
+}
+
+priv fn Entry.encode_legacy(move source: Source) -> Entry fails { Error } {
+    let index = Index {}
+    let size = measure_source_with(source.path, source.text, true)?
+    index.add_words_with(move source, size, true)?
+    finish_entry(move index)
+}
+
+priv fn finish_entry(move index: Index) -> Entry {
     let postings: Vec<u8> = []
     let word_ids: Vec<u64> = []
     let words: u64 = 0
@@ -43,7 +54,9 @@ priv fn pack_places(places: [Posting], word_ids: [u64], mut out: Vec<u8>) {
 
 pub fn Entry.verify(entry: Entry) fails { Error } {
     let fresh = Entry.encode(entry.source.clone())?
-    if fresh.totals != entry.totals || fresh.postings != entry.postings {
+    if fresh.totals == entry.totals && fresh.postings == entry.postings { return }
+    let legacy = Entry.encode_legacy(entry.source.clone())?
+    if legacy.totals != entry.totals || legacy.postings != entry.postings {
         fail .Source { path: entry.source.path.clone(), reason: "its index does not belong to its text, build it again" }
     }
 }

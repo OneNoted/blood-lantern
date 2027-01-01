@@ -27,7 +27,9 @@ fn Totals.check(t: Totals, holder: str, limit: Totals) fails { Error } {
 
 fn show_size(bytes: u64) -> str { if bytes % MIB == 0 { "${bytes / MIB} MiB" } else { "$bytes bytes" } }
 
-pub fn measure_source(path: str, text: str) -> Totals fails { Error } {
+pub fn measure_source(path: str, text: str) -> Totals fails { Error } { measure_source_with(path, text, false)? }
+
+priv fn measure_source_with(path: str, text: str, legacy: bool) -> Totals fails { Error } {
     if path.is_empty() || path.len() > PATH_BYTES || path.contains("\0") { fail .Source { path: path.clone(), reason: "this name cannot be stored" } }
     if text.len() > FILE_BYTES { fail .Source { path: path.clone(), reason: "it is larger than ${show_size(FILE_BYTES)}" } }
     if text.contains("\0") { fail .NotText(path.clone()) }
@@ -37,7 +39,7 @@ pub fn measure_source(path: str, text: str) -> Totals fails { Error } {
         if line.size > LINE_BYTES {
             fail .Source { path: path.clone(), reason: "line ${line.number} is longer than $LINE_BYTES bytes" }
         }
-        let words = count_words(text[line.origin..line.origin + line.size])
+        let words = count_words_with(text[line.origin..line.origin + line.size], legacy)
         if words > 0 { totals.lines += 1 }
         totals.words += words
     }
