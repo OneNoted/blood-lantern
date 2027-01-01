@@ -254,6 +254,14 @@ test "HTML blocks hide Markdown until their closing tag" {
     assert outline([("script.md", "<SCRIPT>\n# hidden\n</Script>\n\n# Shown")])? == "5-5 heading Shown"
 }
 
+test "heading text ignores Markdown marks" {
+    let text = "# **Signal** box\nred lamp\n\n# The [yard](yard.md) lamp\nblue lamp\n\n# `run` *fast* _now_\ngreen lamp\n"
+    assert outline([("marks.md", text.clone())])? == "1-3 heading Signal box\n4-6 heading The yard lamp\n7-8 heading run fast now"
+    let index = index_of([("marks.md", text.clone())])?
+    assert rows(index, "heading:\"signal box\"")? == "0" && rows(index, "section:\"yard lamp\" blue")? == "3"
+    assert rows(index, "heading:\"run fast now\"")? == "4" && rows(index, "section:\"run fast now\" green")? == "5"
+}
+
 test "lists, front matter and comments end where Markdown ends them" {
     let text = """
         ---

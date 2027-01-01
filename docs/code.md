@@ -55,7 +55,7 @@ examples/yard/releases/v2.4.0.md:10:26  2449  The miniature signal box [door] cl
 | `kind:heading` | All headings |
 | `kind:prose`, `kind:code` | Text below a heading, and lines in fenced code |
 
-This works for `.md`, `.markdown` and `.mdx` files, with headings that begin with `#` or are underlined. Headings in lists, comments and front matter do not count. Together with [saved snapshots](snapshots.md) it answers questions such as which release changed the lamp:
+This works for `.md`, `.markdown` and `.mdx` files, with headings that begin with `#` or are underlined. Headings in lists, comments and front matter do not count. Heading names ignore emphasis, code marks and link targets. Together with [saved snapshots](snapshots.md) it answers questions such as which release changed the lamp:
 
 ```
 $ lantern facets version lamp examples/yard
