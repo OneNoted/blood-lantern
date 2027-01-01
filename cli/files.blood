@@ -29,7 +29,7 @@ fn parse_snapshot(path: str, move bytes: Vec<u8>) -> lantern.Snapshot fails { Fa
 
 fn open_library(input: Input) -> lantern.Library needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
     if input.index is .Some(path) { return lantern.Library.open(open_snapshot(path)?)? }
-    let reading = read_paths(input.places(), .AsGiven)?
+    let reading = read_paths(input.places(), .AsGiven, "a search")?
     say_unreadable(reading.unreadable)
     lantern.Library.of(reading.sources)?
 }
@@ -60,7 +60,7 @@ fn Selection.entries(selection: Selection, input: Input) -> Vec<lantern.Entry>
 
 fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>) -> Reading
     needs { std.sys.Fs, std.sys.Stdio } fails { Fault, lantern.Error, std.sys.IoError } {
-    let reading = read_paths(paths, .FromFolder)?
+    let reading = read_paths(paths, .FromFolder, "a snapshot")?
     reading.sources.retain { source => selection.takes(source.path) }
     reading.unreadable.retain { path => selection.takes(path) }
     let kept = [source.path.clone() for source in reading.sources]
@@ -70,7 +70,11 @@ fn Selection.sources(selection: Selection, paths: [str], stdin: Option<str>) -> 
         let _ = lantern.measure_source(path, "")?
         let bytes = std.bytes.Bytes.new()
         while bytes.len() <= lantern.FILE_BYTES && std.sys.Stdio.read_in(mut bytes)? > 0 {}
-        reading.sources.push(lantern.Source.from_bytes(std.path.normalize(path), bytes.into_vec())?)
+        let source = lantern.Source.from_bytes(std.path.normalize(path), bytes.into_vec())?
+        let size = lantern.measure_source(source.path, source.text)?
+        reading.totals = reading.totals.plus(size)
+        lantern.check_library(reading.totals, "a snapshot")?
+        reading.sources.push(source)
     }
     reading
 }
@@ -91,18 +95,24 @@ enum Naming { AsGiven, FromFolder }
 struct Reading {
     sources: Vec<lantern.Source>
     unreadable: Vec<str>
+    totals: lantern.Totals
 }
 
-fn read_paths(paths: [str], naming: Naming) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
-    let reading = Reading { sources: [], unreadable: [] }
+fn read_paths(paths: [str], naming: Naming, holder: str) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
+    let reading = Reading { sources: [], unreadable: [], totals: lantern.Totals.default() }
     for path in paths {
         if is_folder(path)? {
-            let part = read_folder(path, if paths.len() == 1 { naming } else { .AsGiven })?
-            let Reading { sources, unreadable } = move part
+            let part = read_folder(path, if paths.len() == 1 { naming } else { .AsGiven }, holder)?
+            let Reading { sources, unreadable, totals } = move part
             reading.sources.append_move(sources)
             reading.unreadable.append_move(unreadable)
+            reading.totals = reading.totals.plus(totals)
         } else {
-            reading.sources.push(lantern.Source.from_bytes(std.path.normalize(path), read_file(path, lantern.FILE_BYTES)?)?)
+            let source = lantern.Source.from_bytes(std.path.normalize(path), read_file(path, lantern.FILE_BYTES)?)?
+            let size = lantern.measure_source(source.path, source.text)?
+            reading.totals = reading.totals.plus(size)
+            lantern.check_library(reading.totals, holder)?
+            reading.sources.push(source)
         }
     }
     reading
@@ -113,9 +123,9 @@ priv fn is_folder(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoErro
     stat.kind is .Dir
 }
 
-priv fn read_folder(root: str, naming: Naming) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn read_folder(root: str, naming: Naming, holder: str) -> Reading needs { std.sys.Fs, std.sys.Stdio } fails { lantern.Error, std.sys.IoError } {
     let walk = walk.Walk.new(walk.Options { gitignore: .Always, ..walk.Options.from_strs([root.clone()]) })
-    let reading = Reading { sources: [], unreadable: [] }
+    let reading = Reading { sources: [], unreadable: [], totals: lantern.Totals.default() }
     while walk.next() is .Some(entry) {
         if !(entry.kind is .File) { continue }
         let from = entry.path.to_str_lossy()
@@ -124,14 +134,19 @@ priv fn read_folder(root: str, naming: Naming) -> Reading needs { std.sys.Fs, st
         } else {
             std.path.normalize(from.clone())
         }
-        try {
+        let loaded: Option<(lantern.Source, lantern.Totals)> = try {
             let source = lantern.Source.from_bytes(path, read_file(from, lantern.FILE_BYTES)?)?
-            let _ = lantern.measure_source(source.path, source.text)?
-            reading.sources.push(source)
+            let size = lantern.measure_source(source.path, source.text)?
+            .Some((source, size))
         } catch {
-            lantern.Error.NotText { path } => reading.unreadable.push(path),
-            std.sys.IoError { path, kind } => naming.leave_out(path, kind)?,
-            error => std.sys.Stdio.eprintln("lantern: left out ${printable(error.message())}"),
+            lantern.Error.NotText { path } => { reading.unreadable.push(path); .None },
+            std.sys.IoError { path, kind } => { naming.leave_out(path, kind)?; .None },
+            error => { std.sys.Stdio.eprintln("lantern: left out ${printable(error.message())}"); .None },
+        }
+        if loaded is .Some((source, size)) {
+            reading.totals = reading.totals.plus(size)
+            lantern.check_library(reading.totals, holder)?
+            reading.sources.push(source)
         }
     }
     for path in walk.all_errors() { naming.leave_out(path, .Denied)? }
