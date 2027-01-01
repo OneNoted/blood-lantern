@@ -136,6 +136,8 @@ test "a folder or an extension that is not there is refused before anything is w
             (["build", "part.lnt", "-i", "yard.lnt", "--ext", "pdf"], "lantern: there is no text file to take\n"),
             (["export", "part.html", "yard", "--ext", "pdf"], "lantern: there is no text file to take\n"),
             (["update", "yard.lnt", "yard", "--prune", "--project", "lgos"], "lantern: no text file is in the folder lgos\n"),
+            (["update", "yard.lnt", "--prune"], "lantern: there is no text file to take\n"),
+            (["update", "yard.lnt", "yard", "--ext", "pdf", "--prune"], "lantern: there is no text file to take\n"),
             (["update", "gone.lnt", "yard"], "lantern: gone.lnt: No such file or directory\n"),
         ]
         for (words, reason) in refusals {
